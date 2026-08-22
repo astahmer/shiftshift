@@ -1,1 +1,6 @@
 .hutch/
+build/
+.cottontail-tmp/
+*.db
+*.db-wal
+*.db-shm

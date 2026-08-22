@@ -2,8 +2,8 @@ import type { ElectrobunConfig } from "electrobun";
 
 export default {
 	app: {
-		name: "ui-launcher",
-		identifier: "ui-launcher.electrobun.dev",
+		name: "shiftshift",
+		identifier: "dev.shiftshift.app",
 		version: "0.0.1",
 	},
 	build: {
@@ -11,6 +11,7 @@ export default {
 		cottontail: {
 			entrypoint: "src/main.ts",
 		},
+		// bundleWGPU stays on: Warren UI renders through the GPU surface
 		mac: {
 			bundleCEF: false,
 			bundleWGPU: true,

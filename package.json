@@ -2,7 +2,11 @@
 	"name": "electrobun-ui-launcher",
 	"version": "1.0.0",
 	"type": "module",
-	"description": "Command palette in a Cottontail UI window — global shortcut, fuzzy app launcher, inline calculator; no resident webview",
+	"description": "Local-first capture utility (Copper alternative) — double-Shift quick capture, atproto-space storage",
+	"scripts": {},
+	"dependencies": {
+		"effect": "^3.0.0"
+	},
 	"devDependencies": {
 		"@types/bun": "latest",
 		"typescript": "^5.7.2"
