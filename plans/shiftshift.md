@@ -208,4 +208,14 @@ erDiagram
 | 2026-08-22 | Custom thin sync instead of PowerSync/Zero/ElectricSQL | Those require Postgres+sync-service topology; atproto repos already provide ordered change feed + realtime; LWW sufficient for single-user v0.1 |
 | 2026-08-22 | Project name/dir `~/dev/shiftshift` | Named after the core gesture |
 | 2026-08-22 | v0.1 scope: capture core only (selection + overlay input + history), no todos/clipboard panes | Start small per user |
-| 2026-08-22 | Effect TS throughout | User decision; no fn-coloring friction between UI/RPC/sync layers |
+| 2026-08-22 | v0.1 gesture: double-Shift via `CGEventSourceFlagsState` FFI polling (no Accessibility needed); selection grab = osascript Cmd+C roundtrip w/ clipboard restore (Accessibility required, graceful fallback to input palette) | GlobalShortcut only supports accelerator combos; event taps need permissions; polling flags state doesn't |
+| 2026-08-22 | Base template: electrobun `ui-launcher` (Warren UI command palette) | Closest shape to our overlay: global shortcut, transparent always-on-top Cottontail UI window, textInput + fuzzy list |
+| 2026-08-22 | Record ids = atproto-compatible TIDs (base32-sortable, micros<<12\|clockid) so local ids map 1:1 to space record keys later | Free ordering + LWW tiebreak parity across adapters |
+
+## Implementation status
+
+- [x] Step 1 — Scaffold (`hutch electrobun init --template=ui-launcher`), Warren UI spike passed implicitly: template already exercises textInput/signals/scroll; no webview fallback needed for v0.1 overlay.
+- [x] Step 2 — Capture plumbing (double-Shift toggle, open/hide, Enter/Esc).
+- [x] Step 4 (partial) — Store interface + LocalAdapter + subscribe-driven list refresh.
+- [ ] Step 3 — Selection grabbing works but needs real-world validation of the Accessibility grant flow and clipboard-restore timing.
+- [ ] Step 5–7 — OAuth, AtprotoSpaceAdapter, settings, packaging polish.

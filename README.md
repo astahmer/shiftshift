@@ -1,37 +1,34 @@
-# ui-launcher — command palette in a Cottontail UI window
+# shiftshift
 
-A Raycast-style palette that lives as a small always-on-top pill you can
-drag anywhere on screen. Click the pill (or hit the global shortcut — it
-tries `cmd+shift+space`, then `cmd+opt+space`, then `cmd+shift+K`, since
-password managers often own the first) to expand into the palette:
-fuzzy-search your installed applications, or type math (`(42*3)+1`) for an
-inline calculator whose result copies to the clipboard. The pill position
-persists across launches. Rendered entirely by the experimental
-`electrobun/main/ui` runtime — no webview idles in memory for a surface
-that idles 98% of the time, and the collapsed pill costs zero CPU.
+Open-source, local-first capture utility for AI workflows — an alternative to [Copper](https://shadcn.com/copper) built on [Electrobun](https://github.com/blackboardsh/electrobun) with storage via a pluggable store interface (atproto spaces adapter first).
 
-What it exercises:
+Double-tap Shift anywhere:
+- text selected → captured instantly
+- nothing selected → Raycast-style input spawns; type/paste, `enter` saves, `esc` dismisses
 
-- `textInput` — focus, caret editing, placeholder, submit
-- `ui.each` — keyed rows that survive filtering without rebuilding
-- `overflow: "scroll"` — clipped list with selection follow-scroll
-- Transparent, rounded, always-on-top UI window + `GlobalShortcut`
+Data lives in your own atproto space (private, single-member, synced to your PDS) — or plain local SQLite if you don't want an account. The atproto adapter is the next milestone; v0.1 ships the capture core on SQLite.
 
-## Run it
+## Development
 
-```
-hutch run install
-hutch run start
+Requires [Nix](https://nixos.org) with flakes; the toolchain (hutch, bun, node) is provided via direnv:
+
+```sh
+direnv allow                       # first time entering the repo
+hutch install                      # deps per hutch.lock
+hutch pm exec tsc --noEmit         # typecheck
+hutch test src/store/local.test.ts # unit tests
+hutch electrobun dev               # run the app in dev mode
 ```
 
-Production packaging: `hutch run build`.
+Layout:
 
-Keys: type to filter, `up`/`down` to navigate, `enter` to launch/copy,
-`esc` to collapse back to the pill. Drag the pill to reposition.
+```
+src/
+├── main.ts            wiring: store → service → palette + double-Shift detector
+├── palette.ts         Warren UI overlay (input palette / flash toast)
+├── store/             Store interface + SQLite LocalAdapter + TID generation
+├── capture/           Effect service, double-Shift FFI, selection grabber
+└── lib/               fuzzy scoring
+```
 
-## Prototype limitations
-
-- Keyboard mapping assumes a US layout with macOS virtual key codes.
-- No mouse-wheel scrolling yet (selection follow-scroll only) — native
-  pointer/wheel events on WGPUView are the planned fix.
-- App scan is a flat directory listing (no Spotlight metadata, no icons).
+> ⚠️ targets the [atproto spaces alpha](https://atproto.com/blog/atproto-spaces-alpha): expect breaking changes. Full plan and decisions log: `plans/shiftshift.md`.

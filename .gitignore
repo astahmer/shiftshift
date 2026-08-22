@@ -1,6 +1,9 @@
-.hutch/
-build/
 .cottontail-tmp/
+.direnv/
+.hutch/
 *.db
-*.db-wal
 *.db-shm
+*.db-wal
+artifacts/
+build/
+result*
