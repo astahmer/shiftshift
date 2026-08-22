@@ -100,6 +100,24 @@ async function saveTyped(): Promise<boolean> {
 	}
 }
 
+const filteredItems = memo<CaptureItem[]>(() => {
+	const all = items();
+	const q = query().trim().toLowerCase();
+	if (!q) return all.slice(0, 50);
+	return all
+		.map((item) => ({ item, score: fuzzyScore(q, item.text) }))
+		.filter((x) => x.score > 0)
+		.sort((a, b) => b.score - a.score)
+		.slice(0, 32)
+		.map((x) => x.item);
+});
+
+// Follow-scroll: keep the selected row inside the viewport.
+const listScroll = memo(() =>
+	Math.max(0, (selected() + 1) * (ROW_H + ROW_GAP) - LIST_H),
+);
+
+
 // --- window management ------------------------------------------------------
 
 const uiWindow = await createUIWindow(
@@ -263,23 +281,6 @@ function InputView(): void {
 		},
 	);
 }
-
-const filteredItems = memo<CaptureItem[]>(() => {
-	const all = items();
-	const q = query().trim().toLowerCase();
-	if (!q) return all.slice(0, 50);
-	return all
-		.map((item) => ({ item, score: fuzzyScore(q, item.text) }))
-		.filter((x) => x.score > 0)
-		.sort((a, b) => b.score - a.score)
-		.slice(0, 32)
-		.map((x) => x.item);
-});
-
-// Follow-scroll: keep the selected row inside the viewport.
-const listScroll = memo(() =>
-	Math.max(0, (selected() + 1) * (ROW_H + ROW_GAP) - LIST_H),
-);
 
 async function submit(): Promise<void> {
 	if (!deps) return;
