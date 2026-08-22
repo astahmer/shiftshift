@@ -11,7 +11,7 @@ import { makeCaptureService } from "./capture/service";
 import {
 	startDoubleShift,
 } from "./capture/doubleShift";
-import { grabSelection } from "./capture/grabSelection";
+import { grabSelection, isAccessibilityGranted } from "./capture/grabSelection";
 import {
 	initPalette,
 	openInput,
@@ -25,7 +25,11 @@ const store = makeLocalStore(defaultDbPath());
 const service = makeCaptureService(store);
 
 initPalette(service);
-setStatus("local · sqlite");
+setStatus(
+	isAccessibilityGranted()
+		? "local · sqlite"
+		: "local · sqlite · ⚠︎ enable Accessibility for selection capture",
+);
 
 /**
  * Double-Shift behavior:
@@ -48,6 +52,9 @@ async function handleDoubleShift(): Promise<void> {
 			openFlash("captured ✓");
 			return;
 		}
+	}
+	if (!grab.granted) {
+		setStatus("⚠︎ System Settings → Privacy → Accessibility → enable shiftshift");
 	}
 	openInput();
 }

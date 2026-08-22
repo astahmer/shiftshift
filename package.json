@@ -1,6 +1,6 @@
 {
-	"name": "electrobun-ui-launcher",
-	"version": "1.0.0",
+	"name": "shiftshift",
+	"version": "0.0.1",
 	"type": "module",
 	"description": "Local-first capture utility (Copper alternative) — double-Shift quick capture, atproto-space storage",
 	"scripts": {},

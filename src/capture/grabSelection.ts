@@ -1,32 +1,92 @@
 /**
- * macOS selection grab: simulate Cmd+C on the frontmost app, read what lands
- * on the clipboard, then restore the user's previous clipboard content.
+ * macOS selection grab: synthesize Cmd+C on the frontmost app via
+ * CGEventPost (FFI), read what lands on the clipboard, restore the previous
+ * content afterwards.
  *
- * Requires the Accessibility permission (System Settings → Privacy & Security
- * → Accessibility → add this app). Without it, osascript fails and we report
- * `granted: false` so callers can fall back to opening the input palette.
+ * Requires the Accessibility permission. We check with AXIsProcessTrusted()
+ * and report `granted:false` so the UI can hint instead of silently failing.
+ * Faster than spawning osascript (~50ms vs ~250ms) and no stderr noise.
  */
+import { dlopen, FFIType } from "bun:ffi";
 import { Effect } from "effect";
 import { Utils } from "electrobun/main";
 
-const CMD_C_DELAY_MS = 140;
-const RESTORE_DELAY_MS = 500;
+const VKEY_C = 8;
+const NX_COMMAND_MASK = 0x0010_0000;
+const POLL_MS = 40;
+const GRAB_TIMEOUT_MS = 500;
+const RESTORE_DELAY_MS = 400;
 
-export interface GrabResult {
-	/** Text grabbed from the selection, or null when nothing new was found. */
-	text: string | null;
-	/** False when the Accessibility permission is missing. */
-	granted: boolean;
+let coregraphics: {
+	symbols: {
+		CGEventCreateKeyboardEvent: {
+			(alloc: null, keyCode: number, down: boolean): unknown;
+		};
+		CGEventSetFlags: { (event: unknown, flags: bigint): void };
+		CGEventPost: { (tap: number, event: unknown): void };
+		CFRelease: { (event: unknown): void };
+	};
+} | null = null;
+let appservices: {
+	symbols: {
+		AXIsProcessTrusted: { (): boolean };
+	};
+} | null = null;
+
+function loadLibs(): boolean {
+	if (coregraphics && appservices) return true;
+	try {
+		coregraphics = dlopen(
+			"/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+			{
+				CGEventCreateKeyboardEvent: {
+					args: [FFIType.ptr, FFIType.u32, FFIType.bool],
+					returns: FFIType.ptr,
+				},
+				CGEventSetFlags: {
+					args: [FFIType.ptr, FFIType.u64],
+					returns: FFIType.void,
+				},
+				CGEventPost: { args: [FFIType.u32, FFIType.ptr], returns: FFIType.void },
+				CFRelease: { args: [FFIType.ptr], returns: FFIType.void },
+			},
+		) as typeof coregraphics;
+		appservices = dlopen(
+			"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+			{ AXIsProcessTrusted: { args: [], returns: FFIType.bool } },
+		) as typeof appservices;
+		return true;
+	} catch (e) {
+		console.error("[shiftshift] failed to load macOS frameworks:", e);
+		return false;
+	}
+}
+
+export function isAccessibilityGranted(): boolean {
+	if (!loadLibs()) return false;
+	return appservices!.symbols.AXIsProcessTrusted();
 }
 
 function sendCmdC(): void {
-	Bun.spawn(["osascript", "-e", 'tell application "System Events" to keystroke "c" using command down'], {
-		stdout: "ignore",
-		stderr: "ignore",
-	});
+	const cg = coregraphics!.symbols;
+	const down = cg.CGEventCreateKeyboardEvent(null, VKEY_C, true);
+	cg.CGEventSetFlags(down, BigInt(NX_COMMAND_MASK));
+	cg.CGEventPost(0 /* kCGHIDEventTap */, down);
+	cg.CFRelease(down);
+	const up = cg.CGEventCreateKeyboardEvent(null, VKEY_C, false);
+	cg.CGEventSetFlags(up, BigInt(NX_COMMAND_MASK));
+	cg.CGEventPost(0, up);
+	cg.CFRelease(up);
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export interface GrabResult {
+	/** Text grabbed from the selection, or null when nothing was found. */
+	text: string | null;
+	/** False when Accessibility is not granted. */
+	granted: boolean;
+}
 
 /**
  * Try to grab the current selection. Restores the previous clipboard content
@@ -34,19 +94,24 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  */
 export function grabSelection(): Effect.Effect<GrabResult, never> {
 	return Effect.promise(async () => {
+		if (!loadLibs() || !isAccessibilityGranted()) {
+			return { text: null, granted: false };
+		}
 		const before = Utils.clipboardReadText();
 		sendCmdC();
-		await sleep(CMD_C_DELAY_MS);
-		const after = Utils.clipboardReadText();
-
+		const deadline = Date.now() + GRAB_TIMEOUT_MS;
+		let after = before;
+		while (Date.now() < deadline) {
+			await sleep(POLL_MS);
+			after = Utils.clipboardReadText();
+			if (after !== null && after !== before) break;
+		}
 		if (after !== null && after.length > 0 && after !== before) {
 			setTimeout(() => {
 				Utils.clipboardWriteText(before ?? "");
 			}, RESTORE_DELAY_MS);
 			return { text: after, granted: true };
 		}
-		// Clipboard unchanged: either no selection, or no permission (osascript
-		// failed silently because we ignore stderr). Treat both as "no grab".
-		return { text: null, granted: false };
+		return { text: null, granted: true };
 	});
 }

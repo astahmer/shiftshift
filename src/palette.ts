@@ -12,12 +12,12 @@ import {
 	memo,
 	onKey,
 	signal,
-	textInput,
 	ui,
 	createUIWindow,
 	Key,
 	Mod,
 } from "electrobun/main/ui";
+import { textInput } from "./lib/textInput";
 import type { CaptureServiceApi } from "./capture/service";
 import type { CaptureItem } from "./store/types";
 import { fuzzyScore } from "./lib/fuzzy";
@@ -36,11 +36,31 @@ const theme = {
 };
 
 const FULL_W = 620;
-const FULL_H = 372;
 const ROW_H = 40;
 const ROW_GAP = 2;
-const LIST_H = 5 * (ROW_H + ROW_GAP);
+const MAX_VISIBLE_ROWS = 5;
 const FLASH_MS = 900;
+// Height bookkeeping: fixed chrome + per-row sizing so the window hugs content.
+const PAD = 10;
+const GAP = 8;
+const INPUT_H = 52;
+const FOOTER_H = 24;
+const FLASH_H = 64;
+
+function listHeight(rows: number): number {
+	return rows * (ROW_H + ROW_GAP);
+}
+
+function paletteHeight(rows: number): number {
+	return (
+		PAD * 2 +
+		INPUT_H +
+		GAP +
+		listHeight(Math.min(Math.max(rows, 0), MAX_VISIBLE_ROWS)) +
+		GAP +
+		FOOTER_H
+	);
+}
 
 // --- reactive state ---------------------------------------------------------
 
@@ -56,11 +76,24 @@ const [mode, setMode] = signal<"input" | "flash">("input");
 let deps: CaptureServiceApi | null = null;
 let visible = false;
 let flashTimer: ReturnType<typeof setTimeout> | null = null;
+let lastAppliedHeight = 0;
+
+function applyHeight(h: number): void {
+	if (h === lastAppliedHeight) return;
+	lastAppliedHeight = h;
+	uiWindow.window.setSize(FULL_W, h);
+}
+
+function syncPaletteSize(): void {
+	if (!visible || inert(mode) !== "input") return;
+	applyHeight(paletteHeight(inert(filteredItems).length));
+}
 
 function setQuery(value: string) {
 	writeQuery(value);
 	setSelected(0);
 	setNavMode(false);
+	syncPaletteSize();
 }
 
 function scheduleFlashHide() {
@@ -74,7 +107,10 @@ function scheduleFlashHide() {
 function refresh() {
 	if (!deps) return;
 	void Effect.runPromise(deps.list({ query: query().trim(), limit: 100 }))
-		.then((rows) => setItems(rows))
+		.then((rows) => {
+			setItems(rows);
+			syncPaletteSize();
+		})
 		.catch((e) => console.error("[shiftshift] list failed", e));
 }
 
@@ -113,9 +149,11 @@ const filteredItems = memo<CaptureItem[]>(() => {
 });
 
 // Follow-scroll: keep the selected row inside the viewport.
-const listScroll = memo(() =>
-	Math.max(0, (selected() + 1) * (ROW_H + ROW_GAP) - LIST_H),
-);
+const listScroll = memo(() => {
+	const visibleRows = Math.min(filteredItems().length, MAX_VISIBLE_ROWS);
+	const viewport = Math.max(0, visibleRows * (ROW_H + ROW_GAP) - ROW_GAP);
+	return Math.max(0, (selected() + 1) * (ROW_H + ROW_GAP) - ROW_GAP - viewport);
+});
 
 
 // --- window management ------------------------------------------------------
@@ -124,7 +162,7 @@ const uiWindow = await createUIWindow(
 	{
 		title: "shiftshift",
 		width: FULL_W,
-		height: FULL_H,
+		height: paletteHeight(0),
 		titleBarStyle: "hidden",
 		transparent: true,
 		background: "#00000000",
@@ -133,7 +171,13 @@ const uiWindow = await createUIWindow(
 	paletteRoot,
 );
 
+// Clicking anywhere outside the overlay dismisses it.
+uiWindow.window.on("blur", () => {
+	if (visible) hide();
+});
+
 // Start hidden; the shortcut reveals us.
+lastAppliedHeight = paletteHeight(0);
 uiWindow.window.hide();
 
 export function isOpen(): boolean {
@@ -145,6 +189,7 @@ export function openInput(): void {
 	setMode("input");
 	setQuery("");
 	visible = true;
+	applyHeight(paletteHeight(inert(filteredItems).length));
 	uiWindow.window.show();
 	uiWindow.window.activate();
 	refresh();
@@ -156,8 +201,8 @@ export function openFlash(message: string): void {
 	visible = true;
 	setFlash(message);
 	scheduleFlashHide();
+	applyHeight(FLASH_H);
 	uiWindow.window.show();
-	refresh();
 }
 
 export function hide(): void {
@@ -264,7 +309,7 @@ function InputView(): void {
 			ui.box(
 				{
 					dir: "column",
-					height: LIST_H,
+					height: live(() => listHeight(Math.min(filteredItems().length, MAX_VISIBLE_ROWS))),
 					overflow: "scroll",
 					scroll: live(() => listScroll()),
 				},
