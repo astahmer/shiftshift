@@ -176,8 +176,15 @@ export function toggle(): void {
 
 function paletteRoot(): void {
 	ui.dynamic({ grow: 1 }, () => {
-		if (mode() === "flash") FlashView();
-		else InputView();
+		// Capture the signal first, then switch children under inert(): the
+		// active branch must NOT be tracked by this dynamic scope, or every
+		// signal read below (incl. textInput's value sync) re-runs the whole
+		// subtree and cycles.
+		const m = mode();
+		inert(() => {
+			if (m === "flash") FlashView();
+			else InputView();
+		});
 	});
 
 	onKey((e) => {
