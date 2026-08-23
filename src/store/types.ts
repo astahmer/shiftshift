@@ -25,6 +25,8 @@ export interface CaptureItem {
 	app: string | null;
 	/** Unix epoch milliseconds. */
 	createdAt: number;
+	/** Pinned items sort above everything else and never auto-expire. */
+	pinned?: boolean;
 }
 
 export interface NewCapture {
@@ -42,7 +44,16 @@ export interface ListOptions {
 	limit?: number;
 }
 
+export interface CapturePatch {
+	kind?: CaptureKind;
+	pinned?: boolean;
+}
+
 export interface Store {
+	update(
+		id: string,
+		patch: CapturePatch,
+	): Effect.Effect<CaptureItem | null, Error>;
 	put(input: NewCapture): Effect.Effect<CaptureItem, Error>;
 	get(id: string): Effect.Effect<CaptureItem | null, Error>;
 	list(options?: ListOptions): Effect.Effect<CaptureItem[], Error>;

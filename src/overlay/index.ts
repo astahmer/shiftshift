@@ -4,18 +4,22 @@
  */
 import { Electroview } from "electrobun/view";
 import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
+import { fuzzyScore } from "../lib/fuzzy";
 
 export interface CaptureItemDTO {
 	id: string;
 	text: string;
+	kind?: string;
 	source: string;
 	app: string | null;
 	createdAt: number;
+	pinned?: boolean;
 }
 
 interface SettingsDTO {
 	clipboardWatch: boolean;
 	backend: "local" | "atproto" | "s3";
+	snippets?: Array<{ name: string; text: string }>;
 	atproto?: {
 		pdsUrl: string;
 		handle: string;
@@ -47,6 +51,10 @@ type OverlayRPC = {
 				response: { ok: boolean };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
+			updateCapture: {
+				params: { id: string; patch: { kind?: string; pinned?: boolean } };
+				response: { ok: boolean };
+			};
 			copyOut: { params: { id: string }; response: { ok: boolean } };
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
@@ -132,11 +140,14 @@ const CHROME_FIXED = 22;
 const GAP = 8;
 
 function visibleRows(): CaptureItemDTO[] {
-	const q = query.trim().toLowerCase();
+	const q = query.trim();
 	if (!q) return items.slice(0, 50);
 	return items
-		.filter((i) => i.text.toLowerCase().includes(q))
-		.slice(0, 32);
+		.map((item) => ({ item, score: fuzzyScore(q, item.text) }))
+		.filter((x) => x.score > 0)
+		.sort((a, b) => b.score - a.score)
+		.slice(0, 32)
+		.map((x) => x.item);
 }
 
 /** Measure the actual rendered list height for up to MAX_ROWS rows. */
@@ -208,7 +219,9 @@ function firstSeenByText(): Map<string, number> {
 }
 
 function render(): void {
-	const rows = visibleRows();
+	const rows = [...visibleRows()].sort(
+		(a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false),
+	);
 	const firstSeen = firstSeenByText();
 	countEl.textContent =
 		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") + `${rows.length} items`;
@@ -284,9 +297,29 @@ const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
 		desc: "save the rest as a todo",
 		run: () => void saveTyped(),
 	},
+	{ cmd: "/tpl", desc: "snippet templates", run: () => showTemplates() },
 	{ cmd: "/settings", desc: "open settings", run: () => void openSettings() },
 	{ cmd: "/help", desc: "list commands", run: () => renderCommands(COMMANDS) },
 ];
+
+let templates: Array<{ name: string; text: string }> = [];
+
+async function showTemplates(): Promise<void> {
+	const { settings } = await rpc.request.getSettings({});
+	templates = settings.snippets ?? [];
+	renderCommands(
+		templates.map((t) => ({
+			cmd: t.name,
+			desc: t.text.replace(/\s+/g, " ").slice(0, 60),
+			run: () => void copySnippet(t.text),
+		})),
+	);
+}
+
+async function copySnippet(text: string): Promise<void> {
+	await rpc.request.writeClipboard({ text });
+	showFlash("copied ✓");
+}
 
 function renderCommands(
 	commands: Array<{ cmd: string; desc: string; run?: () => void }>,
@@ -489,6 +522,31 @@ document.addEventListener("keydown", (e) => {
 		if (!nav.navMode) return;
 		const item = visibleRows()[nav.selected];
 		if (item) void rpc.request.deleteCapture({ id: item.id }).then(refresh);
+		return;
+	}
+	if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+		e.preventDefault();
+		if (!nav.navMode) return;
+		const item = visibleRows()[nav.selected];
+		if (item) {
+			void rpc.request
+				.updateCapture({
+					id: item.id,
+					patch: { kind: item.kind === "todo" ? "note" : "todo" },
+				})
+				.then(refresh);
+		}
+		return;
+	}
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+		e.preventDefault();
+		if (!nav.navMode) return;
+		const item = visibleRows()[nav.selected];
+		if (item) {
+			void rpc.request
+				.updateCapture({ id: item.id, patch: { pinned: !item.pinned } })
+				.then(refresh);
+		}
 		return;
 	}
 	if (e.key === "Enter") {

@@ -122,6 +122,21 @@ export function makeS3Store(config: S3Config): Store {
 				},
 				catch: (cause) => new S3Error(String(cause)),
 			}),
+		update: (id, patch) =>
+			Effect.tryPromise({
+				try: async () => {
+					const rec = await getObject<S3Record>(`${id}.json`);
+					if (!rec) return null;
+					const merged: S3Record = {
+						...rec,
+						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+						pinned: patch.pinned ?? rec.pinned ?? false,
+					};
+					await putObject(`${id}.json`, merged);
+					return { id, ...merged };
+				},
+				catch: (cause) => new S3Error(String(cause)),
+			}),
 		remove: (id) =>
 			Effect.tryPromise({
 				try: async () => {

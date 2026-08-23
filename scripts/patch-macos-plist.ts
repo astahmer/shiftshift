@@ -75,6 +75,51 @@ function patchApp(appPath: string): boolean {
 		changed = true;
 		console.log(`[patch-plist] NSHighResolutionCapable=true → ${appPath}`);
 	}
+
+	// register the shiftshift:// URL scheme (external capture hook)
+	const hasScheme = (() => {
+		const p = Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Print :CFBundleURLTypes",
+			plist,
+		]);
+		return p.exitCode === 0;
+	})();
+	if (!hasScheme) {
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :CFBundleURLTypes array",
+			plist,
+		]);
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :CFBundleURLTypes:0 dict",
+			plist,
+		]);
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :CFBundleURLTypes:0:CFBundleURLName string dev.shiftshift.app",
+			plist,
+		]);
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :CFBundleURLTypes:0:CFBundleURLSchemes array",
+			plist,
+		]);
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string shiftshift",
+			plist,
+		]);
+		changed = true;
+		console.log(`[patch-plist] shiftshift:// scheme registered → ${appPath}`);
+	}
 	Bun.spawnSync([
 		"codesign",
 		"--force",

@@ -35,6 +35,7 @@ export interface AtprotoConfig {
 const NSID_DEFAULT = "dev.shiftshift.capture";
 
 interface SpaceRecord {
+	pinned?: boolean;
 	kind: CaptureKind;
 	text: string;
 	source: string;
@@ -158,6 +159,31 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 					if (q) items = items.filter((i) => i.text.toLowerCase().includes(q));
 					items.sort((a, b) => b.createdAt - a.createdAt);
 					return items.slice(0, options?.limit ?? 200);
+				},
+				catch: (cause) => new AtprotoError(String(cause)),
+			}),
+		update: (id, patch) =>
+			Effect.tryPromise({
+				try: async () => {
+					const res = await call<{
+						value?: Partial<SpaceRecord>;
+					}>("com.atproto.space.getRecord", undefined, "GET", {
+						repo: config.did,
+						collection: nsid,
+						rkey: id,
+					});
+					if (!res.value) return null;
+					const merged: Partial<SpaceRecord> = {
+						...res.value,
+						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+						pinned: patch.pinned ?? (res.value as { pinned?: boolean }).pinned ?? false,
+					};
+					await call(
+						"com.atproto.space.putRecord",
+						{ repo: config.did, collection: nsid, rkey: id, record: merged },
+						"POST",
+					);
+					return itemFromRecord(id, merged);
 				},
 				catch: (cause) => new AtprotoError(String(cause)),
 			}),

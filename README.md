@@ -14,6 +14,62 @@ Features:
 
 Data lives in your own atproto space (private, single-member, synced to your PDS) — or plain local SQLite if you don't want an account.
 
+## Try it
+
+**Daily use (recommended)** — stable build, permanent install:
+
+```sh
+bash scripts/install-app.sh
+```
+
+This builds, patches (Retina + URL scheme), signs with your stable identity,
+installs to `/Applications/shiftshift.app`, and launches it. First run only:
+add `/Applications/shiftshift.app` in System Settings → Privacy → Security →
+Accessibility (the app's footer link opens the right pane). The grant persists
+across rebuilds — same identity, same path. Re-run the script anytime to update.
+
+**Development loop:**
+
+```sh
+hutch start        # dev build + patch watcher; auto-rebuilds on save
+```
+
+Note: dev builds self-modify their bundle at runtime (HMR scratch), so macOS
+treats each dev launch as untrusted — selection capture won't work in dev
+mode. Use the installed app for anything involving permissions.
+
+**Verify everything:**
+
+```sh
+nix develop -c bash scripts/e2e-smoke.sh   # typecheck + tests + boot + screenshots
+```
+
+Screenshots land in `artifacts/screens/`.
+
+## Commands
+
+Type `/` in the capture input to see suggestions:
+
+| Command | Effect |
+|---|---|
+| `/todo <text>` | capture as a todo |
+| `/tpl` | list snippet templates → click to copy |
+| `/settings` | open the settings panel |
+| `/help` | list commands |
+
+Keyboard: `↑↓` browse · `⏎` copy/save · `⌘⌫` delete · `⌘⏎` note↔todo · `⌘Y`
+pin/unpin · `Tab` filter (all→notes→todos) · `esc` dismiss.
+
+Pinned items (`⌘Y`) sort first and never expire.
+
+## Sync backends
+
+Configure via `/settings` or `~/.local/share/shiftshift/settings.json`:
+
+- **local** (default) — SQLite under `~/.local/share/shiftshift/`
+- **atproto space** — private records on your PDS (spaces alpha)
+- **s3** — any S3-compatible bucket (R2, MinIO, B2, AWS); one JSON object per capture
+
 ## Development
 
 Requires [Nix](https://nixos.org) with flakes; the toolchain (hutch, bun, node) is provided via direnv:
@@ -22,8 +78,14 @@ Requires [Nix](https://nixos.org) with flakes; the toolchain (hutch, bun, node) 
 direnv allow                       # first time entering the repo
 hutch install                      # deps per hutch.lock
 hutch pm exec tsc --noEmit         # typecheck
-hutch test src/store/local.test.ts # unit tests
-hutch electrobun dev               # run the app in dev mode
+hutch test src                     # unit tests
+hutch start                        # dev mode (patch+sign watcher included)
+```
+
+One-time machine setup:
+
+```sh
+bash scripts/make-codesign-cert.sh # stable codesigning identity (keychain)
 ```
 
 Layout:

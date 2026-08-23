@@ -32,18 +32,27 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 		CREATE INDEX IF NOT EXISTS idx_captures_created
 			ON captures (created_at DESC);
 	`);
+	// lightweight migration: pinned column (ignore error if it exists)
+	try {
+		db.exec("ALTER TABLE captures ADD COLUMN pinned INTEGER DEFAULT 0");
+	} catch {
+		/* column already present */
+	}
+	db.exec("UPDATE captures SET pinned = 0 WHERE pinned IS NULL");
 
 	const insert = db.prepare(
 		`INSERT INTO captures (id, kind, text, source, app, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
 	);
+	const COLS =
+		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned";
 	const selectAll = db.prepare(
-		`SELECT id, kind, text, source, app, created_at AS createdAt
-		 FROM captures ORDER BY created_at DESC, id DESC LIMIT ?`,
+		`SELECT ${COLS} FROM captures
+		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
 	);
 	const selectByKind = db.prepare(
-		`SELECT id, kind, text, source, app, created_at AS createdAt
-		 FROM captures WHERE kind = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
+		`SELECT ${COLS} FROM captures WHERE kind = ?
+		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
 	);
 
 	const listeners = new Set<() => void>();
@@ -81,8 +90,7 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 				try: () => {
 					const row = db
 						.query<CaptureItem, [string]>(
-							`SELECT id, kind, text, source, app, created_at AS createdAt
-							 FROM captures WHERE id = ?`,
+							`SELECT ${COLS} FROM captures WHERE id = ?`,
 						)
 						.get(id);
 					return row ?? null;
@@ -111,6 +119,35 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 					notify();
 				},
 				catch: (cause) => new Error(`store remove failed: ${String(cause)}`),
+			}),
+		update: (id, patch) =>
+			Effect.try({
+				try: () => {
+					const sets: string[] = [];
+					const vals: Array<string | number> = [];
+					if (patch.kind !== undefined) {
+						sets.push("kind = ?");
+						vals.push(patch.kind);
+					}
+					if (patch.pinned !== undefined) {
+						sets.push("pinned = ?");
+						vals.push(patch.pinned ? 1 : 0);
+					}
+					if (sets.length === 0) return null;
+					db.prepare(`UPDATE captures SET ${sets.join(", ")} WHERE id = ?`).run(
+						...vals,
+						id,
+					);
+					notify();
+					return (
+						db
+							.query<CaptureItem, [string]>(
+								`SELECT ${COLS} FROM captures WHERE id = ?`,
+							)
+							.get(id) ?? null
+					);
+				},
+				catch: (cause) => new Error(`store update failed: ${String(cause)}`),
 			}),
 		subscribe: (cb) => {
 			listeners.add(cb);

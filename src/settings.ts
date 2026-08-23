@@ -18,6 +18,8 @@ export interface Settings {
 	/** Auto-capture anything copied to the system clipboard. */
 	clipboardWatch: boolean;
 	backend: "local" | "atproto" | "s3";
+	/** Reusable text templates, shown by /tpl and copied on selection. */
+	snippets?: Array<{ name: string; text: string }>;
 	atproto?: AtprotoSettings;
 	s3?: {
 		endpoint: string;

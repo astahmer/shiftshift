@@ -14,7 +14,7 @@ import {
 } from "electrobun/main";
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
-import type { CaptureItem } from "./store/types";
+import type { CaptureItem, CapturePatch } from "./store/types";
 import {
 	loadSettings,
 	saveSettings,
@@ -37,6 +37,10 @@ type OverlayRPC = {
 				response: { items: CaptureItemDTO[] };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
+			updateCapture: {
+				params: { id: string; patch: CapturePatch };
+				response: { ok: boolean };
+			};
 			copyOut: { params: { id: string }; response: { ok: boolean } };
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
@@ -156,6 +160,14 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 					if (deps) {
 						void Effect.runPromise(deps.remove(id)).catch((e) =>
 							console.error("[shiftshift] delete failed", e),
+						);
+					}
+					return { ok: true };
+				},
+				updateCapture: ({ id, patch }) => {
+					if (deps) {
+						void Effect.runPromise(deps.update(id, patch)).catch((e) =>
+							console.error("[shiftshift] update failed", e),
 						);
 					}
 					return { ok: true };

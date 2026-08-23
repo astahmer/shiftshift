@@ -19,6 +19,9 @@ import {
 	openAccessibilitySettings,
 } from "./capture/grabSelection";
 import { Utils } from "electrobun/main";
+import Electrobun from "electrobun/main";
+// default export = Electrobun namespace object; events lives there too
+const ebEvents = Electrobun.events;
 import { ClipboardWatch } from "./capture/clipboardWatch";
 import { getFrontApp } from "./capture/frontApp";
 import { loadSettings } from "./settings";
@@ -82,6 +85,40 @@ const store = await buildStore();
 const service = makeCaptureService(store);
 
 initPalette(service);
+
+// Expiry sweep: purge old clipboard-kind items when configured
+// (notes/todos/pinned are never touched).
+const expiryDays = Number(process.env.SHIFTSHIFT_EXPIRY_DAYS ?? 0);
+if (expiryDays > 0) {
+	void Effect.runPromise(service.list({ kind: "clipboard", limit: 1000 }))
+		.then(async (rows) => {
+			const cutoff = Date.now() - expiryDays * 86_400_000;
+			for (const row of rows) {
+				if (row.createdAt < cutoff && !row.pinned) {
+					await Effect.runPromise(service.remove(row.id));
+				}
+			}
+		})
+		.catch(() => {});
+}
+
+// shiftshift://capture?text=...&kind=todo — external capture hook
+ebEvents.on("open-url", (event: unknown) => {
+	const url = (event as { data: { url: string } }).data.url;
+	const parsed = new URL(url.replace(/^shiftshift:\/\//, "https://"));
+	if (!parsed.hostname.startsWith("capture")) return;
+	const text = parsed.searchParams.get("text");
+	if (!text || text.trim().length === 0) return;
+	void Effect.runPromise(
+		service.put({
+			text: text.trim(),
+			source: "paste",
+			kind: parsed.searchParams.get("kind") === "todo" ? "todo" : "note",
+		}),
+	)
+		.then(() => openFlash(`captured ✓${parsed.searchParams.get("kind") === "todo" ? " (todo)" : ""}`))
+		.catch((e) => console.error("[shiftshift] url capture failed", e));
+});
 
 // Clipboard watch + suppression wiring (our own writes must not re-capture).
 const watch = new ClipboardWatch({
