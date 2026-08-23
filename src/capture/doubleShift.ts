@@ -61,12 +61,13 @@ export interface DoubleShiftOptions {
 /**
  * Pure transition step, exported for tests.
  *
- * States: IDLE → PRESSED (pure shift down) → ARMED (released) →
- * (second press within window) → TRIGGER.
- * Any transition with other modifiers held leaves the state untouched, so
- * modifier shortcuts can never arm, fire, or fake a release.
+ * Semantics: every clean shift RELEASE arms a window; the next clean PRESS
+ * inside it fires. Polling can miss an ultra-fast press edge entirely —
+ * arming on releases keeps detection robust to that.
+ * While ctrl/alt/cmd are held the state is frozen: modifier shortcuts can
+ * never arm, fire, or fake a release (that was the single-Shift bug).
  */
-export type Phase = "IDLE" | "PRESSED" | "ARMED";
+export type Phase = "IDLE" | "ARMED";
 
 export interface ShiftState {
 	phase: Phase;
@@ -86,14 +87,11 @@ export function step(
 			state.phase === "ARMED" &&
 			now - state.lastReleaseAt <= windowMs
 		) {
-			return { phase: "PRESSED", lastReleaseAt: state.lastReleaseAt, triggered: true };
+			return { phase: "IDLE", lastReleaseAt: state.lastReleaseAt, triggered: true };
 		}
-		return { phase: "PRESSED", lastReleaseAt: state.lastReleaseAt, triggered: false };
+		return { ...state, triggered: false };
 	}
-	if (state.phase === "PRESSED") {
-		return { phase: "ARMED", lastReleaseAt: now, triggered: false };
-	}
-	return { ...state, triggered: false };
+	return { phase: "ARMED", lastReleaseAt: now, triggered: false };
 }
 
 export function startDoubleShift(options: DoubleShiftOptions): () => void {

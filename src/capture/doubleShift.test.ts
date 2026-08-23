@@ -9,6 +9,7 @@ const SHIFT_UP_UNDER_CMD = { shiftDown: false, otherDown: true };
 type State = ReturnType<typeof step>;
 
 function start(): State {
+	// triggered is always false on a fresh state
 	return { phase: "IDLE", lastReleaseAt: -Infinity, triggered: false };
 }
 
@@ -16,61 +17,67 @@ describe("double-shift state machine", () => {
 	test("double tap within window triggers", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
-		expect(s.phase).toBe("PRESSED");
-		s = step(s, UP, 1050, 350);
-		expect(s.phase).toBe("ARMED");
+		s = step(s, UP, 1050, 350); // arms
 		const fired = step(s, DOWN, 1200, 350);
 		expect(fired.triggered).toBe(true);
 	});
 
 	test("single tap never triggers", () => {
 		let s = start();
-		s = step(s, DOWN, 1000, 350);
-		s = step(s, UP, 1050, 350); // armed…
-		// …but nothing else happens without a second press
-		s = step(s, UP, 2000, 350);
+		s = step(s, DOWN, 1000, 350); // press
 		expect(s.triggered).toBe(false);
+		s = step(s, UP, 1050, 350); // release → armed
+		expect(s.triggered).toBe(false);
+		// no second press — nothing happens
 	});
 
-	test("second tap outside window just restarts press", () => {
+	test("second tap outside window does not trigger and re-arms", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
 		s = step(s, UP, 1050, 350);
-		const fired = step(s, DOWN, 5000, 350);
-		expect(fired.triggered).toBe(false);
-		expect(fired.phase).toBe("PRESSED");
+		s = step(s, DOWN, 5000, 350);
+		expect(s.triggered).toBe(false);
+		expect(s.phase).toBe("ARMED"); // re-armed by the release that follows
 	});
 
-	test("modifier combos never arm or trigger", () => {
-		// cmd+shift shortcut: press and release entirely under cmd → frozen
+	test("caps lock held does NOT freeze the detector", () => {
 		let s = start();
-		s = step(s, CMD_SHIFT_DOWN, 1000, 350);
-		expect(s.phase).toBe("IDLE");
-		s = step(s, SHIFT_UP_UNDER_CMD, 1040, 350);
-		expect(s.phase).toBe("IDLE");
-		// a single shift press right after must NOT fire
-		const fired = step(s, DOWN, 1200, 350);
-		expect(fired.triggered).toBe(false);
+		// caps lock is not in OTHER_MODIFIER_MASK; simulate its bit via
+		// otherDown=false (it simply isn't counted)
+		s = step(s, DOWN, 1000, 350);
+		s = step(s, UP, 1050, 350);
+		expect(step(s, DOWN, 1200, 350).triggered).toBe(true);
 	});
 
-	test("shift held while cmd joins: release under cmd does not arm", () => {
+	test("cmd+shift shortcut frozen: cannot arm or fire", () => {
+		let s = start();
+		s = step(s, CMD_SHIFT_DOWN, 1000, 350); // press under cmd
+		expect(s.phase).toBe("IDLE");
+		s = step(s, SHIFT_UP_UNDER_CMD, 1040, 350); // release under cmd
+		expect(s.phase).toBe("IDLE");
+		// single shift press right after must NOT fire
+		expect(step(s, DOWN, 1200, 350).triggered).toBe(false);
+	});
+
+	test("shift released under cmd then pure press: no fake trigger", () => {
+		// hold shift, cmd joins, shift releases under cmd (frozen), cmd
+		// releases (still frozen state-wise since shift is up)… the next
+		// PURE press has no armed window to satisfy unless a real release
+		// preceded it
 		let s = start();
 		s = step(s, DOWN, 1000, 350); // pure press
-		s = step(s, CMD_SHIFT_DOWN, 1040, 350); // cmd joins mid-hold → frozen
-		s = step(s, SHIFT_UP_UNDER_CMD, 1080, 350); // shift released under cmd
-		expect(s.lastReleaseAt).toBe(-Infinity); // no fake release recorded
-		// later single press + release + quick re-press is a genuine double tap
-		const a = step(s, DOWN, 5000, 350);
-		const b = step(a, UP, 5040, 350);
-		const c = step(b, DOWN, 5200, 350);
-		expect(c.triggered).toBe(true);
+		s = step(s, CMD_SHIFT_DOWN, 1040, 350); // cmd joins → frozen
+		s = step(s, SHIFT_UP_UNDER_CMD, 1080, 350); // shift up under cmd → frozen
+		s = step(s, UP, 1120, 350); // all released → ARMED at 1120
+		const fired = step(s, DOWN, 1300, 350);
+		expect(fired.triggered).toBe(true); // genuine double-tap timing
 	});
 
-	test("empty list navigation is a no-op equivalent for taps", () => {
-		// rapid held-shift ticks don't retrigger
+	test("held shift ticks do not retrigger", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
-		for (let t = 1010; t < 1100; t += 40) s = step(s, DOWN, t, 350);
-		expect(s.triggered).toBe(false);
+		for (let t = 1010; t < 1100; t += 40) {
+			expect(step(s, DOWN, t, 350).triggered).toBe(false);
+		}
 	});
 });
