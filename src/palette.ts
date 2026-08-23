@@ -242,16 +242,22 @@ try {
 	console.error("[shiftshift] setApplicationMenu failed", e);
 }
 
+overlayWindow.setAlwaysOnTop(true);
+
 // Clicking anywhere outside the overlay dismisses it.
 overlayWindow.on("blur", () => {
 	if (visible) hide();
 });
 
-// Float above every virtual desktop so invoking never switches spaces.
+// All-spaces so invoking never switches virtual desktops. Only safe when
+// the app is launched via LaunchServices (`open`) — direct binary spawns
+// (hutch dev) don't activate the app and windows stay off-screen.
 try {
-	overlayWindow.setVisibleOnAllWorkspaces(true);
-} catch (e) {
-	console.error("[shiftshift] setVisibleOnAllWorkspaces failed", e);
+	if (process.env.SHIFTSHIFT_LS_LAUNCHED === "1" || process.env.LSUIElement !== "1") {
+		overlayWindow.setVisibleOnAllWorkspaces(true);
+	}
+} catch {
+	/* best-effort */
 }
 
 /** Center the window on the display the cursor is currently on. */

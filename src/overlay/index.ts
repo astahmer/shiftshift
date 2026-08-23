@@ -3,6 +3,20 @@
  * all provided by WebKit), talking to the main process over Electrobun RPC.
  */
 import { Electroview } from "electrobun/view";
+
+// Surface overlay crashes VISIBLY (transparent window would otherwise hide them)
+console.log("[overlay] script booted");
+
+function showFatal(message: string): void {
+	try {
+		document.body.innerHTML =
+			`<pre style="color:#f7768e;background:#000;padding:16px;font:12px monospace;white-space:pre-wrap">overlay error: ${message}</pre>`;
+	} catch {}
+}
+window.addEventListener("error", (e) => showFatal(String(e.error ?? e.message)));
+window.addEventListener("unhandledrejection", (e) =>
+	showFatal(String((e as PromiseRejectionEvent).reason)),
+);
 import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 import { fuzzyScore } from "../lib/fuzzy";
 
