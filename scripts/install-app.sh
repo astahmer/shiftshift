@@ -22,18 +22,51 @@ hutch electrobun build --env=stable 2>&1 | grep -E "complete|error" || true
 echo "[install] patching (Retina plist + signature)…"
 bun scripts/patch-macos-plist.ts
 
-echo "[install] installing to /Applications/shiftshift.app"
-rm -rf /Applications/shiftshift.app
-cp -R build/stable-macos-arm64/shiftshift.app /Applications/shiftshift.app
+# ~/Applications: user-writable, so reinstalls never hit App Management walls
+INSTALL_DIR="$HOME/Applications/shiftshift.app"
+
+echo "[install] installing to $INSTALL_DIR"
+rm -rf "$INSTALL_DIR"
+cp -R build/stable-macos-arm64/shiftshift.app "$INSTALL_DIR"
+
+# Boot once so the bundle lays down its runtime scratch (.cottontail-tmp),
+# then quit, clean + RE-SIGN, and relaunch into a properly sealed state.
+# (Signing before first boot is pointless — the first run breaks the seal,
+# which silently kills Accessibility/TCC matching.)
+echo "[install] first boot (scratch creation)…"
+open "$INSTALL_DIR"
+sleep 5
+pkill -9 -f "shiftshift.app" || true
+sleep 3
+pkill -9 -f cottontail || true
+sleep 1
+
+echo "[install] cleaning scratch + signing installed app…"
+# the patcher only scans build/, so handle /Applications directly here
+rm -rf "$INSTALL_DIR/Contents/MacOS/.cottontail-tmp"
+codesign --force --deep --sign shiftshift-codesign \
+	--requirements '=designated => certificate leaf = H"c205f2311a8d9c337988775387c0be3f2d7cb1d4"' \
+	"$INSTALL_DIR"
+
+if ! codesign --verify --strict "$INSTALL_DIR" >/dev/null 2>&1; then
+	codesign --verify --strict --verbose=2 "$INSTALL_DIR"
+	echo "[install] ERROR: signature invalid after signing"
+	exit 1
+fi
+echo "[install] seal verified"
 
 echo "[install] launching…"
-open /Applications/shiftshift.app
-sleep 4
+open "$INSTALL_DIR"
 
-HEALTH=$(curl -s -m 3 http://127.0.0.1:47474/health || true)
-echo "[install] health: $HEALTH"
+echo "[install] waiting for health endpoint…"
+HEALTH=""
+for i in $(seq 1 30); do
+	HEALTH=$(curl -s -m 2 http://127.0.0.1:47474/health 2>/dev/null) && break
+	sleep 1
+done
+echo "[install] health: ${HEALTH:-UNREACHABLE}"
 echo ""
 echo "NEXT STEPS:"
 echo "  1. System Settings → Privacy & Security → Accessibility"
-echo "  2. '+' → /Applications/shiftshift.app"
+	echo "  2. '+' → ~/Applications/shiftshift.app"
 echo "  3. curl -s http://127.0.0.1:47474/health → accessibilityGranted:true"

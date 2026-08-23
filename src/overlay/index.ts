@@ -88,8 +88,8 @@ type OverlayRPC = {
 			writeClipboard: { params: { text: string }; response: { ok: boolean } };
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
-				params: { query: string; kind?: string };
-				response: { items: CaptureItemDTO[] };
+				params: { query: string; kind?: string; limit?: number };
+				response: { items: CaptureItemDTO[]; exhausted: boolean };
 			};
 			getSettings: { params: {}; response: { settings: SettingsDTO } };
 			saveSettings: {
@@ -198,6 +198,9 @@ const setPassphrase = document.getElementById("set-passphrase") as HTMLInputElem
 
 // --- state ------------------------------------------------------------------
 
+const PAGE_SIZE = 50;
+let loaded = PAGE_SIZE; // how many the store has been asked for
+let allLoaded = false;
 let items: CaptureItemDTO[] = [];
 let nav: NavState = { ...INITIAL_NAV };
 let query = "";
@@ -249,15 +252,27 @@ function syncHeight(): void {
 
 async function refresh(): Promise<void> {
 	const requestId = ++listRequestId;
-	const { items: rows } = await rpc.request.listCaptures({
+	const res = await rpc.request.listCaptures({
 		query: query.trim(),
+		limit: loaded,
 		...(kindFilter ? { kind: kindFilter } : {}),
 	});
 	if (requestId !== listRequestId) return; // stale response
-	items = rows;
-	nav = { ...nav, selected: Math.min(nav.selected, Math.max(0, rows.length - 1)) };
+	allLoaded = res.items.length < loaded;
+	items = res.items;
+	nav = {
+		...nav,
+		selected: Math.min(nav.selected, Math.max(0, items.length - 1)),
+	};
 	render();
 	syncHeight();
+}
+
+/** Load more pages as the user scrolls toward the bottom of the list. */
+async function loadMore(): Promise<void> {
+	if (allLoaded || query.trim()) return; // filtered views stay on one page
+	loaded += PAGE_SIZE;
+	await refresh();
 }
 
 function preview(text: string): string {
@@ -284,7 +299,6 @@ const FILTER_LABELS: Record<string, string> = {
 /** text → earliest capture time; later same-text rows are duplicates. */
 function firstSeenByText(): Map<string, number> {
 	const map = new Map<string, number>();
-	// items are newest-first; the OLDEST occurrence sets the marker
 	for (const item of [...items].reverse()) {
 		if (!map.has(item.text)) map.set(item.text, item.createdAt);
 	}
@@ -402,7 +416,17 @@ const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
 	},
 	{ cmd: "/tpl", desc: "snippet templates", run: () => showTemplates() },
 	{ cmd: "/settings", desc: "open settings", run: () => void openSettings() },
-	{ cmd: "/help", desc: "list commands", run: () => renderCommands(COMMANDS) },
+	{
+		cmd: "/help",
+		desc: "list commands",
+		run: () => renderCommands(COMMANDS, HELP_EXTRA),
+	},
+];
+
+const HELP_EXTRA = [
+	"queue mode (⌘L): overlay stays open;",
+	"copy items one by one into your AI tool",
+	"— todos get checked off as you copy them.",
 ];
 
 let templates: Array<{ name: string; text: string }> = [];
@@ -426,8 +450,15 @@ async function copySnippet(text: string): Promise<void> {
 
 function renderCommands(
 	commands: Array<{ cmd: string; desc: string; run?: () => void }>,
+	extra: string[] = [],
 ): void {
 	listEl.innerHTML = "";
+	for (const line of extra) {
+		const d = document.createElement("div");
+		d.className = "empty";
+		d.textContent = line;
+		listEl.appendChild(d);
+	}
 	for (const c of commands) {
 		const row = document.createElement("div");
 		row.className = "row";
@@ -460,6 +491,10 @@ async function openSettings(): Promise<void> {
 	setPassphrase.classList.toggle("hidden", !setEncrypt.checked);
 	queueMode = setStayOpen.checked;
 	render();
+	setTimeout(() => {
+		const h = Math.ceil(settingsEl.getBoundingClientRect().height);
+		if (h > 80) void rpc.request.resize({ height: h });
+	}, 60);
 	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
 	setS3Endpoint.value = settings.s3?.endpoint ?? "";
 	setS3Bucket.value = settings.s3?.bucket ?? "";
@@ -639,13 +674,20 @@ input.addEventListener("input", () => {
 	if (query.startsWith("/")) {
 		const q = query.toLowerCase();
 		renderCommands(
-			COMMANDS.filter((c) => c.cmd.trim().startsWith(q) || q === "/"),
+			COMMANDS.filter((c) => c.cmd.startsWith(q)),
 		);
-	} else {
-		render();
+		syncHeight();
+		return; // don't let the captures refresh wipe command suggestions
 	}
+	render();
 	syncHeight();
 	void refresh();
+});
+
+listEl.addEventListener("scroll", () => {
+	const nearBottom =
+		listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 40;
+	if (nearBottom && !allLoaded) void loadMore();
 });
 
 document.addEventListener("keydown", (e) => {

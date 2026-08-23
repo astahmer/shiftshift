@@ -6,6 +6,8 @@
  * same Store interface (see plans/shiftshift.md).
  */
 import { Effect } from "effect";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { makeLocalStore, defaultDbPath } from "./store/local";
 import { makeAtprotoStore } from "./store/atproto";
 import { createAppPasswordSession } from "./store/atprotoAuth";
@@ -49,28 +51,40 @@ const settings = loadSettings();
 // A second instance would double-capture every clipboard event and fight
 // over the SQLite file. Probe the health port first; bail politely.
 const HEALTH_PORT_EARLY = Number(process.env.SHIFTSHIFT_HEALTH_PORT ?? 47474);
-const existing = await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/health`)
-	.then((r) => (r.ok ? r.json() : null))
-	.catch(() => null);
-if (existing) {
-	// Tell the old instance to quit, wait for the port, take over.
-	// (Exiting ourselves would leave a stale build owning the store —
-	// that bug made every fix look like it "didn't work".)
-	console.log("[shiftshift] replacing existing instance…");
-	try {
-		await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/test`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ action: "quit" }),
-		});
-	} catch {}
-	for (let i = 0; i < 20; i++) {
-		await new Promise((r) => setTimeout(r, 250));
-		const gone = await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/health`)
-			.then((r) => !r.ok)
-			.catch(() => true);
-		if (gone) break;
+// Lockfile takeover: a stale instance (possibly an OLD build without the
+// quit hook, possibly holding the health port) gets SIGTERMed by pid.
+const lockPath = join(dirname(defaultDbPath()), "instance.lock");
+try {
+	const raw = readFileSync(lockPath, "utf8");
+	const oldPid = Number.parseInt(raw.trim(), 10);
+	if (
+		Number.isFinite(oldPid) &&
+		oldPid !== process.pid &&
+		existsSync(`/proc/${oldPid}`.replace("/proc", "/proc"))
+	) {
+		const alive = Bun.spawnSync(["ps", "-p", String(oldPid)]).exitCode === 0;
+		if (alive) {
+			console.log(`[shiftshift] terminating stale instance pid ${oldPid}`);
+			try {
+				process.kill(oldPid, "SIGTERM");
+			} catch {}
+			// newer builds also expose /test quit — fire both mechanisms
+			void fetch(
+				`http://127.0.0.1:${HEALTH_PORT_EARLY}/test`,
+				{
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ action: "quit" }),
+				},
+			).catch(() => {});
+			for (let i = 0; i < 20; i++) {
+				await new Promise((r) => setTimeout(r, 150));
+				if (Bun.spawnSync(["ps", "-p", String(oldPid)]).exitCode !== 0) break;
+			}
+		}
 	}
+} catch {
+	/* no lock yet */
 }
 
 async function buildStore(): Promise<Store> {
@@ -102,6 +116,7 @@ async function buildStore(): Promise<Store> {
 }
 
 const store = await buildStore();
+writeFileSync(lockPath, String(process.pid));
 const service = makeCaptureService(store);
 
 initPalette(service);
@@ -203,9 +218,12 @@ async function handleDoubleShift(): Promise<void> {
 		}
 	}
 	if (!grab.granted) {
-		console.log("[shiftshift] accessibility missing — opening settings pane");
 		setStatus("⚠︎ System Settings → Privacy → Accessibility → enable shiftshift");
-		openAccessibilitySettings();
+	} else if (!grab.text) {
+		console.log(
+			"[shiftshift] grab attempt made but clipboard unchanged — no selection " +
+				"in frontmost app, or event posting blocked",
+		);
 	}
 	openInput();
 }
@@ -298,6 +316,10 @@ Bun.serve({
 				case "uiState": {
 					const state = await overlayRpc.request.getUiState({});
 					return Response.json(state);
+				}
+				case "grab": {
+					const grab = await Effect.runPromise(grabSelection());
+					return Response.json({ ok: true, ...grab });
 				}
 				case "quit":
 					setTimeout(() => process.exit(0), 100);

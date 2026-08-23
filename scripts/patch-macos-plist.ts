@@ -76,6 +76,31 @@ function patchApp(appPath: string): boolean {
 		console.log(`[patch-plist] NSHighResolutionCapable=true → ${appPath}`);
 	}
 
+	// redirect cottontail runtime scratch OUT of the bundle — it writes
+	// .cottontail-tmp into Contents/MacOS at every launch, breaking the code
+	// seal and silently killing Accessibility/TCC matching
+	try {
+		Bun.spawnSync([
+			PLISTBUDGET,
+			"-c",
+			"Add :LSEnvironment dict",
+			plist,
+		]);
+	} catch {}
+	Bun.spawnSync([
+		PLISTBUDGET,
+		"-c",
+		"Add :LSEnvironment:COTTONTAIL_TMP_DIR string /tmp/shiftshift-cottontail-scratch",
+		plist,
+	]);
+	Bun.spawnSync([
+		PLISTBUDGET,
+		"-c",
+		"Add :LSEnvironment:TMPDIR string /tmp/shiftshift-cottontail-scratch",
+		plist,
+	]);
+	Bun.spawnSync(["mkdir", "-p", "/tmp/shiftshift-cottontail-scratch"]);
+
 	// register the shiftshift:// URL scheme (external capture hook)
 	const hasScheme = (() => {
 		const p = Bun.spawnSync([
@@ -120,12 +145,19 @@ function patchApp(appPath: string): boolean {
 		changed = true;
 		console.log(`[patch-plist] shiftshift:// scheme registered → ${appPath}`);
 	}
+	// Sign with an explicit designated requirement anchored to OUR certificate
+	// (no identifier clause): the cottontail child process that makes the
+	// FFI calls has its own identifier, and TCC must accept it under the same
+	// grant recorded for the bundle.
+	const id = codesignIdentity();
 	Bun.spawnSync([
 		"codesign",
 		"--force",
 		"--deep",
 		"--sign",
-		codesignIdentity(),
+		id,
+		"--requirements",
+		'=designated => certificate leaf = H"c205f2311a8d9c337988775387c0be3f2d7cb1d4"',
 		appPath,
 	]);
 	return changed;

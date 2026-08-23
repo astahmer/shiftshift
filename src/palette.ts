@@ -34,8 +34,8 @@ type OverlayRPC = {
 			};
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
-				params: { query: string; kind?: string };
-				response: { items: CaptureItemDTO[] };
+				params: { query: string; kind?: string; limit?: number };
+				response: { items: CaptureItemDTO[]; exhausted: boolean };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
 			updateCapture: {
@@ -147,22 +147,27 @@ export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 					}
 					return { ok: true };
 				},
-				listCaptures: ({ query, kind }) => {
-					if (!deps) return { items: [] };
+				listCaptures: ({ query, kind, limit }) => {
+					if (!deps) return { items: [], exhausted: true };
 					try {
+						const cap = Math.min(limit ?? 50, 500);
 						const rows = Effect.runSync(
 							deps.list({
 								query,
-								limit: 100,
+								limit: cap + 1,
 								...(kind === "note" || kind === "todo"
 									? { kind: kind as "note" | "todo" }
 									: {}),
 							}),
 						);
-						return { items: rows.map(toDTO) };
+						const exhausted = rows.length <= cap;
+						return {
+							items: rows.slice(0, cap).map(toDTO),
+							exhausted,
+						};
 					} catch (e) {
 						console.error("[shiftshift] list failed", e);
-						return { items: [] };
+						return { items: [], exhausted: true };
 					}
 				},
 				deleteCapture: ({ id }) => {

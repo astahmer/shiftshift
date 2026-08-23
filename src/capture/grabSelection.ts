@@ -106,14 +106,18 @@ export interface GrabResult {
  */
 export function grabSelection(): Effect.Effect<GrabResult, never> {
 	return Effect.promise(async () => {
-		const granted = loadLibs() ? isAccessibilityGranted() : false;
+		// NOTE: we deliberately do NOT gate on AXIsProcessTrusted() — it has
+		// proven unreliable for spawned/renamed binaries while CGEventPost
+		// still works. Attempt the grab; the outcome tells the truth.
+		const granted = loadLibs();
 		if (!granted) {
-			console.log(
-				"[shiftshift] grab skipped: accessibility not granted to this process",
-			);
+			console.log("[shiftshift] grab skipped: CoreGraphics unavailable");
 			return { text: null, granted: false };
 		}
 		const before = Utils.clipboardReadText();
+		console.log(
+			`[shiftshift] grab: before=${before ? before.length : "null"} chars`,
+		);
 		sendCmdC();
 		const deadline = Date.now() + GRAB_TIMEOUT_MS;
 		let after = before;
@@ -122,6 +126,10 @@ export function grabSelection(): Effect.Effect<GrabResult, never> {
 			after = Utils.clipboardReadText();
 			if (after !== null && after !== before) break;
 		}
+		console.log(
+			`[shiftshift] grab: after=${after ? after.length : "null"} chars ` +
+				`(changed=${after !== before})`,
+		);
 		if (after !== null && after.length > 0 && after !== before) {
 			setTimeout(() => {
 				Utils.clipboardWriteText(before ?? "");
