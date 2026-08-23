@@ -17,7 +17,7 @@
 
 html,
 body {
-	background: #ff0000; /* DEBUG */
+	background: transparent;
 	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
 	color: var(--text);
 	/* no global overflow hidden — rows must never clip */

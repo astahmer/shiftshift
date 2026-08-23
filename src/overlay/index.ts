@@ -4,6 +4,34 @@
  */
 import { Electroview } from "electrobun/view";
 
+// Fail loudly if the HTML is missing elements the script requires — a silent
+// blank overlay is exactly the failure mode we cannot debug otherwise.
+const REQUIRED_IDS = [
+	"palette",
+	"flash",
+	"flash-text",
+	"settings",
+	"capture-input",
+	"list",
+	"status",
+	"a11y-warning",
+	"settings-btn",
+	"set-clipboard",
+	"set-stayopen",
+	"set-pasteback",
+	"set-encrypt",
+	"set-passphrase",
+	"set-backend",
+	"atproto-fields",
+	"s3-fields",
+] as const;
+const missing = REQUIRED_IDS.filter(
+	(id) => document.getElementById(id) === null,
+);
+if (missing.length > 0) {
+	showFatal(`missing DOM ids: ${missing.join(", ")}`);
+}
+
 // Surface overlay crashes VISIBLY (transparent window would otherwise hide them)
 console.log("[overlay] script booted");
 
