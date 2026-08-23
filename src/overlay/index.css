@@ -183,7 +183,8 @@ body {
 }
 
 .setting-row select,
-#atproto-fields input {
+#atproto-fields input,
+#s3-fields input {
 	background: rgba(255, 255, 255, 0.045);
 	border: 1px solid var(--line);
 	border-radius: 7px;
@@ -199,7 +200,8 @@ body {
 	margin-left: auto;
 }
 
-#atproto-fields {
+#atproto-fields,
+#s3-fields {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
@@ -231,4 +233,23 @@ body {
 #set-save {
 	background: var(--accent);
 	border-color: transparent;
+}
+
+#a11y-warning {
+	color: var(--bad, #f7768e);
+	cursor: pointer;
+	text-decoration: underline;
+}
+
+#settings-btn {
+	background: none;
+	border: none;
+	color: var(--muted);
+	font-size: 13px;
+	cursor: pointer;
+	padding: 0 4px;
+}
+
+#settings-btn:hover {
+	color: var(--text);
 }

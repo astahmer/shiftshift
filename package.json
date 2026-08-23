@@ -1,14 +1,15 @@
 {
-	"name": "shiftshift",
-	"version": "0.0.1",
-	"type": "module",
-	"description": "Local-first capture utility (Copper alternative) — double-Shift quick capture, atproto-space storage",
-	"scripts": {},
-	"dependencies": {
-		"effect": "^3.0.0"
-	},
-	"devDependencies": {
-		"@types/bun": "latest",
-		"typescript": "^5.7.2"
-	}
+  "name": "shiftshift",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Local-first capture utility (Copper alternative) \u2014 double-Shift quick capture, atproto-space storage",
+  "scripts": {},
+  "dependencies": {
+    "effect": "^3.0.0",
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.7.2"
+  }
 }

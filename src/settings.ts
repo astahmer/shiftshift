@@ -17,8 +17,16 @@ export interface AtprotoSettings {
 export interface Settings {
 	/** Auto-capture anything copied to the system clipboard. */
 	clipboardWatch: boolean;
-	backend: "local" | "atproto";
+	backend: "local" | "atproto" | "s3";
 	atproto?: AtprotoSettings;
+	s3?: {
+		endpoint: string;
+		bucket: string;
+		region: string;
+		accessKeyId: string;
+		secretAccessKey: string;
+		prefix?: string;
+	};
 }
 
 export const DEFAULT_SETTINGS: Settings = {

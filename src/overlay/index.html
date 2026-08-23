@@ -24,12 +24,20 @@
 			<select id="set-backend">
 				<option value="local">Local SQLite</option>
 				<option value="atproto">atproto space</option>
+				<option value="s3">S3 bucket</option>
 			</select>
 		</label>
 		<div id="atproto-fields" class="hidden">
 			<input id="set-pds" type="text" placeholder="PDS URL (https://…)" spellcheck="false" />
 			<input id="set-handle" type="text" placeholder="handle (you.example.com)" spellcheck="false" />
 			<input id="set-password" type="password" placeholder="app password" />
+		</div>
+		<div id="s3-fields" class="hidden">
+			<input id="set-s3-endpoint" type="text" placeholder="Endpoint (https://…r2.cloudflarestorage.com)" spellcheck="false" />
+			<input id="set-s3-bucket" type="text" placeholder="Bucket" spellcheck="false" />
+			<input id="set-s3-region" type="text" placeholder="Region (auto for R2)" spellcheck="false" />
+			<input id="set-s3-key" type="text" placeholder="Access key ID" spellcheck="false" />
+			<input id="set-s3-secret" type="password" placeholder="Secret access key" />
 		</div>
 		<div class="settings-actions">
 			<button id="set-save">Save</button>

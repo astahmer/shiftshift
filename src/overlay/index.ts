@@ -15,12 +15,19 @@ export interface CaptureItemDTO {
 
 interface SettingsDTO {
 	clipboardWatch: boolean;
-	backend: "local" | "atproto";
+	backend: "local" | "atproto" | "s3";
 	atproto?: {
 		pdsUrl: string;
 		handle: string;
 		appPassword?: string;
 		spaceDid?: string;
+	};
+	s3?: {
+		endpoint: string;
+		bucket: string;
+		region: string;
+		accessKeyId: string;
+		secretAccessKey: string;
 	};
 }
 
@@ -42,6 +49,7 @@ type OverlayRPC = {
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
 			copyOut: { params: { id: string }; response: { ok: boolean } };
 			hideOverlay: { params: {}; response: { ok: boolean } };
+			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
 		};
 		messages: {
@@ -56,7 +64,12 @@ type OverlayRPC = {
 		messages: {
 			// each side declares the shared message channel from its own view
 			setMode: {
-				params: { mode: "input" | "flash"; flash?: string; status?: string };
+				params: {
+					mode: "input" | "flash";
+					flash?: string;
+					status?: string;
+					a11y?: boolean;
+				};
 				response: {};
 			};
 		};
@@ -70,6 +83,7 @@ const rpc = Electroview.defineRPC<OverlayRPC>({
 		messages: {
 			setMode: ({ params }) => {
 				if (params.status !== undefined) setStatus(params.status);
+				if (params.a11y !== undefined) setA11y(params.a11y);
 				if (params.mode === "flash") showFlash(params.flash ?? "");
 				else showPalette();
 			},
@@ -88,10 +102,18 @@ const input = document.getElementById("capture-input") as HTMLInputElement;
 const listEl = document.getElementById("list")!;
 const statusEl = document.getElementById("status")!;
 const countEl = document.getElementById("count")!;
+const a11yEl = document.getElementById("a11y-warning")!;
+const gearBtn = document.getElementById("settings-btn")!;
 const settingsEl = document.getElementById("settings")!;
 const setClipboard = document.getElementById("set-clipboard") as HTMLInputElement;
 const setBackend = document.getElementById("set-backend") as HTMLSelectElement;
 const atprotoFields = document.getElementById("atproto-fields")!;
+const s3Fields = document.getElementById("s3-fields")!;
+const setS3Endpoint = document.getElementById("set-s3-endpoint") as HTMLInputElement;
+const setS3Bucket = document.getElementById("set-s3-bucket") as HTMLInputElement;
+const setS3Region = document.getElementById("set-s3-region") as HTMLInputElement;
+const setS3Key = document.getElementById("set-s3-key") as HTMLInputElement;
+const setS3Secret = document.getElementById("set-s3-secret") as HTMLInputElement;
 const setPds = document.getElementById("set-pds") as HTMLInputElement;
 const setHandle = document.getElementById("set-handle") as HTMLInputElement;
 const setPassword = document.getElementById("set-password") as HTMLInputElement;
@@ -228,6 +250,10 @@ function render(): void {
 	sel?.scrollIntoView({ block: "nearest" });
 }
 
+function setA11y(granted: boolean): void {
+	a11yEl.classList.toggle("hidden", granted);
+}
+
 function setStatus(status: string): void {
 	statusEl.textContent = status;
 }
@@ -243,6 +269,45 @@ function showPalette(): void {
 	void refresh();
 }
 
+a11yEl.addEventListener("click", () => {
+	void rpc.request.openA11ySettings({});
+});
+gearBtn.addEventListener("click", () => {
+	void openSettings();
+});
+
+// --- command suggestions ----------------------------------------------------
+
+const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
+	{
+		cmd: "/todo ",
+		desc: "save the rest as a todo",
+		run: () => void saveTyped(),
+	},
+	{ cmd: "/settings", desc: "open settings", run: () => void openSettings() },
+	{ cmd: "/help", desc: "list commands", run: () => renderCommands(COMMANDS) },
+];
+
+function renderCommands(
+	commands: Array<{ cmd: string; desc: string; run?: () => void }>,
+): void {
+	listEl.innerHTML = "";
+	for (const c of commands) {
+		const row = document.createElement("div");
+		row.className = "row";
+		const t = document.createElement("div");
+		t.className = "text";
+		t.textContent = c.cmd.trim();
+		const meta = document.createElement("div");
+		meta.className = "meta";
+		meta.textContent = c.desc;
+		row.append(t, meta);
+		row.addEventListener("click", () => c.run?.());
+		listEl.appendChild(row);
+	}
+	countEl.textContent = `${commands.length} commands`;
+}
+
 // --- settings panel ---------------------------------------------------------
 
 async function openSettings(): Promise<void> {
@@ -253,13 +318,24 @@ async function openSettings(): Promise<void> {
 	setHandle.value = settings.atproto?.handle ?? "";
 	setPassword.value = settings.atproto?.appPassword ?? "";
 	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
+	setS3Endpoint.value = settings.s3?.endpoint ?? "";
+	setS3Bucket.value = settings.s3?.bucket ?? "";
+	setS3Region.value = settings.s3?.region ?? "auto";
+	setS3Key.value = settings.s3?.accessKeyId ?? "";
+	setS3Secret.value = settings.s3?.secretAccessKey ?? "";
+	updateBackendFields(settings.backend);
 	paletteEl.classList.add("hidden");
 	flashEl.classList.add("hidden");
 	settingsEl.classList.remove("hidden");
 }
 
+function updateBackendFields(backend: string): void {
+	atprotoFields.classList.toggle("hidden", backend !== "atproto");
+	s3Fields.classList.toggle("hidden", backend !== "s3");
+}
+
 setBackend.addEventListener("change", () => {
-	atprotoFields.classList.toggle("hidden", setBackend.value !== "atproto");
+	updateBackendFields(setBackend.value);
 });
 
 document.getElementById("set-save")!.addEventListener("click", async () => {
@@ -275,6 +351,16 @@ document.getElementById("set-save")!.addEventListener("click", async () => {
 							pdsUrl: setPds.value.trim(),
 							handle: setHandle.value.trim(),
 							appPassword: setPassword.value || undefined,
+						}
+					: undefined,
+			s3:
+				backend === "s3"
+					? {
+							endpoint: setS3Endpoint.value.trim(),
+							bucket: setS3Bucket.value.trim(),
+							region: setS3Region.value.trim() || "auto",
+							accessKeyId: setS3Key.value.trim(),
+							secretAccessKey: setS3Secret.value,
 						}
 					: undefined,
 		},
@@ -308,6 +394,10 @@ async function saveTyped(): Promise<void> {
 		input.value = "";
 		query = "";
 		await openSettings();
+		return;
+	}
+	if (text === "/help") {
+		renderCommands(COMMANDS);
 		return;
 	}
 	await rpc.request.saveCapture({ text });
@@ -355,7 +445,14 @@ async function handleEditKey(key: string, focused: boolean): Promise<void> {
 input.addEventListener("input", () => {
 	query = input.value;
 	nav = { ...INITIAL_NAV };
-	render();
+	if (query.startsWith("/")) {
+		const q = query.toLowerCase();
+		renderCommands(
+			COMMANDS.filter((c) => c.cmd.trim().startsWith(q) || q === "/"),
+		);
+	} else {
+		render();
+	}
 	syncHeight();
 	void refresh();
 });

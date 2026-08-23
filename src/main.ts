@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import { makeLocalStore, defaultDbPath } from "./store/local";
 import { makeAtprotoStore } from "./store/atproto";
 import { createAppPasswordSession } from "./store/atprotoAuth";
+import { makeS3Store } from "./store/s3";
 import type { Store } from "./store/types";
 import { makeCaptureService } from "./capture/service";
 import { startDoubleShift } from "./capture/doubleShift";
@@ -21,7 +22,12 @@ import { Utils } from "electrobun/main";
 import { ClipboardWatch } from "./capture/clipboardWatch";
 import { getFrontApp } from "./capture/frontApp";
 import { loadSettings } from "./settings";
-import { setOnCopyOut, setOnSettingsSaved } from "./palette";
+import {
+	setOnCopyOut,
+	setOnSettingsSaved,
+	setOnOpenA11ySettings,
+	setA11yProvider,
+} from "./palette";
 import {
 	initPalette,
 	openInput,
@@ -34,7 +40,25 @@ import {
 
 const settings = loadSettings();
 
+// --- single-instance guard ---------------------------------------------------
+// A second instance would double-capture every clipboard event and fight
+// over the SQLite file. Probe the health port first; bail politely.
+const HEALTH_PORT_EARLY = Number(process.env.SHIFTSHIFT_HEALTH_PORT ?? 47474);
+const existing = await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/health`)
+	.then((r) => (r.ok ? r.json() : null))
+	.catch(() => null);
+if (existing) {
+	console.log(
+		`[shiftshift] another instance is already running (port ${HEALTH_PORT_EARLY}) — exiting`,
+	);
+	process.exit(0);
+}
+
 async function buildStore(): Promise<Store> {
+	if (settings.backend === "s3" && settings.s3) {
+		console.log(`[shiftshift] using s3 backend: ${settings.s3.bucket}`);
+		return makeS3Store(settings.s3);
+	}
 	if (settings.backend === "atproto" && settings.atproto?.appPassword) {
 		const a = settings.atproto;
 		console.log(`[shiftshift] connecting to space at ${a.pdsUrl} as ${a.handle}`);
@@ -65,6 +89,8 @@ const watch = new ClipboardWatch({
 	readClipboard: () => Utils.clipboardReadText(),
 });
 setOnCopyOut(() => watch.suppress());
+setOnOpenA11ySettings(() => openAccessibilitySettings());
+setA11yProvider(isAccessibilityGranted);
 
 function statusLine(): string {
 	return isAccessibilityGranted()

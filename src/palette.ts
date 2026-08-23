@@ -39,11 +39,17 @@ type OverlayRPC = {
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
 			copyOut: { params: { id: string }; response: { ok: boolean } };
 			hideOverlay: { params: {}; response: { ok: boolean } };
+			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
 		};
 		messages: {
 			setMode: {
-				params: { mode: "input" | "flash"; flash?: string; status?: string };
+				params: {
+					mode: "input" | "flash";
+					flash?: string;
+					status?: string;
+					a11y?: boolean;
+				};
 				response: {};
 			};
 		};
@@ -53,7 +59,12 @@ type OverlayRPC = {
 		messages: {
 			// each side declares the shared message channel from its own view
 			setMode: {
-				params: { mode: "input" | "flash"; flash?: string; status?: string };
+				params: {
+					mode: "input" | "flash";
+					flash?: string;
+					status?: string;
+					a11y?: boolean;
+				};
 				response: {};
 			};
 		};
@@ -163,6 +174,10 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 					hide();
 					return { ok: true };
 				},
+				openA11ySettings: () => {
+					onOpenA11ySettings?.();
+					return { ok: true };
+				},
 				resize: ({ height }) => {
 					applyHeight(height);
 					return { ok: true };
@@ -258,7 +273,11 @@ export function initPalette(service: CaptureServiceApi): void {
 
 /** Open the input palette centered and focused. */
 export function openInput(): void {
-	setMode({ mode: "input", status: currentStatus });
+	setMode({
+		mode: "input",
+		status: currentStatus,
+		a11y: isA11yGranted(),
+	});
 	visible = true;
 	applyHeight(104);
 	positionOnCursorDisplay(FULL_W, lastHeight || 104);
@@ -291,10 +310,21 @@ export function toggle(): void {
 	else openInput();
 }
 
+let isA11yGranted: () => boolean = () => true;
+export function setA11yProvider(fn: () => boolean): void {
+	isA11yGranted = fn;
+}
+
+let onOpenA11ySettings: (() => void) | null = null;
+export function setOnOpenA11ySettings(fn: () => void): void {
+	onOpenA11ySettings = fn;
+}
+
 function setMode(params: {
 	mode: "input" | "flash";
 	flash?: string;
 	status?: string;
+	a11y?: boolean;
 }): void {
 	overlayRpc.send("setMode", { params, response: {} });
 }
