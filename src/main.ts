@@ -40,6 +40,7 @@ import {
 	hide,
 	setStatus,
 	getFrame,
+	overlayRpc,
 } from "./palette";
 
 const settings = loadSettings();
@@ -52,10 +53,24 @@ const existing = await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/health`)
 	.then((r) => (r.ok ? r.json() : null))
 	.catch(() => null);
 if (existing) {
-	console.log(
-		`[shiftshift] another instance is already running (port ${HEALTH_PORT_EARLY}) — exiting`,
-	);
-	process.exit(0);
+	// Tell the old instance to quit, wait for the port, take over.
+	// (Exiting ourselves would leave a stale build owning the store —
+	// that bug made every fix look like it "didn't work".)
+	console.log("[shiftshift] replacing existing instance…");
+	try {
+		await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/test`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ action: "quit" }),
+		});
+	} catch {}
+	for (let i = 0; i < 20; i++) {
+		await new Promise((r) => setTimeout(r, 250));
+		const gone = await fetch(`http://127.0.0.1:${HEALTH_PORT_EARLY}/health`)
+			.then((r) => !r.ok)
+			.catch(() => true);
+		if (gone) break;
+	}
 }
 
 async function buildStore(): Promise<Store> {
@@ -219,6 +234,7 @@ Bun.serve({
 		if (url.pathname === "/test" && req.method === "POST") {
 			const body = (await req.json()) as {
 				action: string;
+				on?: boolean;
 				dir?: string;
 				text?: string;
 				source?: string;
@@ -273,6 +289,19 @@ Bun.serve({
 					}
 					return Response.json({ ok: true, imported: added });
 				}
+				case "setQueueMode": {
+					const res = await overlayRpc.request.setQueueMode({
+						on: (body as { on?: boolean }).on === true,
+					});
+					return Response.json(res);
+				}
+				case "uiState": {
+					const state = await overlayRpc.request.getUiState({});
+					return Response.json(state);
+				}
+				case "quit":
+					setTimeout(() => process.exit(0), 100);
+					return Response.json({ ok: true, quitting: true });
 				case "frame": {
 					return Response.json({ ok: true, frame: getFrame() });
 				}

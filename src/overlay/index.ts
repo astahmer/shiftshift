@@ -117,7 +117,13 @@ type OverlayRPC = {
 		};
 	};
 	webview: {
-		requests: {};
+		requests: {
+			setQueueMode: { params: { on: boolean }; response: { ok: boolean } };
+			getUiState: {
+				params: {};
+				response: { queueMode: boolean; rows: number; input: string };
+			};
+		};
 		messages: {
 			// each side declares the shared message channel from its own view
 			setMode: {
@@ -136,7 +142,18 @@ type OverlayRPC = {
 const rpc = Electroview.defineRPC<OverlayRPC>({
 	maxRequestTime: 10000,
 	handlers: {
-		requests: {},
+		requests: {
+			setQueueMode: ({ on }: { on: boolean }) => {
+				queueMode = on;
+				render();
+				return { ok: true };
+			},
+			getUiState: () => ({
+				queueMode,
+				rows: visibleRows().length,
+				input: input.value,
+			}),
+		},
 		messages: {
 			setMode: ({ params }) => {
 				if (params.status !== undefined) setStatus(params.status);

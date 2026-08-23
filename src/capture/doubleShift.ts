@@ -24,6 +24,10 @@ const OTHER_MODIFIER_MASK =
 	0x0000_0040 |
 	0x0000_0020;
 const DOUBLE_TAP_WINDOW_MS = 350;
+/** A press held longer than this is text-selection/shortcut usage, not a tap. */
+const MAX_TAP_HOLD_MS = 220;
+/** After firing, ignore everything briefly so one trigger can't chain. */
+const TRIGGER_COOLDOWN_MS = 400;
 const POLL_MS = 40;
 
 interface CoreGraphicsLib {
@@ -62,16 +66,18 @@ export interface DoubleShiftOptions {
  * Pure transition step, exported for tests.
  *
  * Semantics: every clean shift RELEASE arms a window; the next clean PRESS
- * inside it fires. Polling can miss an ultra-fast press edge entirely —
- * arming on releases keeps detection robust to that.
- * While ctrl/alt/cmd are held the state is frozen: modifier shortcuts can
- * never arm, fire, or fake a release (that was the single-Shift bug).
+ * inside it fires. Long holds (>MAX_TAP_HOLD_MS) never arm — selection and
+ * shortcut usage is hold-based, not tap-based. While ctrl/alt/cmd are held
+ * the state is frozen: modifier shortcuts can never arm, fire, or fake a
+ * release. A post-trigger cooldown prevents chain-firing.
  */
-export type Phase = "IDLE" | "ARMED";
+export type Phase = "IDLE" | "PRESSED" | "ARMED";
 
 export interface ShiftState {
 	phase: Phase;
 	lastReleaseAt: number;
+	pressStartedAt: number;
+	cooldownUntil: number;
 }
 
 export function step(
@@ -80,6 +86,7 @@ export function step(
 	now: number,
 	windowMs: number,
 ): ShiftState & { triggered: boolean } {
+	if (now < state.cooldownUntil) return { ...state, triggered: false };
 	if (flags.otherDown) return { ...state, triggered: false };
 
 	if (flags.shiftDown) {
@@ -87,11 +94,37 @@ export function step(
 			state.phase === "ARMED" &&
 			now - state.lastReleaseAt <= windowMs
 		) {
-			return { phase: "IDLE", lastReleaseAt: state.lastReleaseAt, triggered: true };
+			return {
+				phase: "IDLE",
+				lastReleaseAt: state.lastReleaseAt,
+				pressStartedAt: now,
+				cooldownUntil: now + TRIGGER_COOLDOWN_MS,
+				triggered: true,
+			};
 		}
-		return { ...state, triggered: false };
+		return {
+			...state,
+			phase: "PRESSED",
+			pressStartedAt: now,
+			triggered: false,
+		};
 	}
-	return { phase: "ARMED", lastReleaseAt: now, triggered: false };
+	// shift released
+	if (state.phase === "PRESSED") {
+		// long hold = selection/shortcut usage, not a tap → don't arm
+		const held = now - state.pressStartedAt;
+		if (held > MAX_TAP_HOLD_MS) {
+			return { ...state, phase: "IDLE", triggered: false };
+		}
+		return {
+			phase: "ARMED",
+			lastReleaseAt: now,
+			pressStartedAt: state.pressStartedAt,
+			cooldownUntil: state.cooldownUntil,
+			triggered: false,
+		};
+	}
+	return { ...state, triggered: false };
 }
 
 export function startDoubleShift(options: DoubleShiftOptions): () => void {
@@ -103,7 +136,12 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 		return () => {};
 	}
 
-	let state: ShiftState = { phase: "IDLE", lastReleaseAt: -Infinity };
+	let state: ShiftState = {
+		phase: "IDLE",
+		lastReleaseAt: -Infinity,
+		pressStartedAt: 0,
+		cooldownUntil: 0,
+	};
 
 	const tick = () => {
 		const flags = lib!.symbols.CGEventSourceFlagsState(K_COMBINED_SESSION_STATE);
@@ -118,7 +156,12 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 			options.windowMs ?? DOUBLE_TAP_WINDOW_MS,
 		);
 		if (next.triggered) options.onTrigger();
-		state = { phase: next.phase, lastReleaseAt: next.lastReleaseAt };
+		state = {
+			phase: next.phase,
+			lastReleaseAt: next.lastReleaseAt,
+			pressStartedAt: next.pressStartedAt,
+			cooldownUntil: next.cooldownUntil,
+		};
 	};
 
 	const timer = setInterval(tick, POLL_MS);

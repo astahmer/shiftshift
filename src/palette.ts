@@ -63,9 +63,14 @@ type OverlayRPC = {
 		};
 	};
 	webview: {
-		requests: {};
+		requests: {
+			setQueueMode: { params: { on: boolean }; response: { ok: boolean } };
+			getUiState: {
+				params: {};
+				response: { queueMode: boolean; rows: number; input: string };
+			};
+		};
 		messages: {
-			// each side declares the shared message channel from its own view
 			setMode: {
 				params: {
 					mode: "input" | "flash";
@@ -105,7 +110,7 @@ let lastHeight = 0;
 let lastFlash: string | null = null;
 let currentStatus = "local · sqlite";
 
-const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
+export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 		maxRequestTime: 10000,
 		handlers: {
 			requests: {

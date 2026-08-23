@@ -9,8 +9,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "[install] resetting stale Accessibility entries for dev.shiftshift.app"
-tccutil reset Accessibility dev.shiftshift.app 2>/dev/null || true
+# NOTE: only reset with --reset — unconditional resets wipe a WORKING grant
+# every time the script is re-run (that looked like "selection never works").
+if [[ "${1:-}" == "--reset" ]]; then
+	echo "[install] resetting Accessibility entries for dev.shiftshift.app"
+	tccutil reset Accessibility dev.shiftshift.app 2>/dev/null || true
+fi
 
 echo "[install] building stable…"
 hutch electrobun build --env=stable 2>&1 | grep -E "complete|error" || true

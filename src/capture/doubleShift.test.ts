@@ -10,7 +10,13 @@ type State = ReturnType<typeof step>;
 
 function start(): State {
 	// triggered is always false on a fresh state
-	return { phase: "IDLE", lastReleaseAt: -Infinity, triggered: false };
+	return {
+		phase: "IDLE",
+		lastReleaseAt: -Infinity,
+		pressStartedAt: 0,
+		cooldownUntil: 0,
+		triggered: false,
+	};
 }
 
 describe("double-shift state machine", () => {
@@ -31,13 +37,33 @@ describe("double-shift state machine", () => {
 		// no second press — nothing happens
 	});
 
-	test("second tap outside window does not trigger and re-arms", () => {
+	test("second tap outside window does not trigger; release re-arms", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
 		s = step(s, UP, 1050, 350);
 		s = step(s, DOWN, 5000, 350);
 		expect(s.triggered).toBe(false);
-		expect(s.phase).toBe("ARMED"); // re-armed by the release that follows
+		const released = step(s, UP, 5100, 350);
+		expect(released.phase).toBe("ARMED");
+	});
+
+	test("long holds never arm (selection/shortcut usage)", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350); // press
+		const up = step(s, UP, 1400, 350); // held 400ms → not a tap
+		expect(up.phase).toBe("IDLE");
+	});
+
+	test("post-trigger cooldown blocks chain firing", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		s = step(s, UP, 1050, 350);
+		s = step(s, DOWN, 1200, 350); // fires, cooldown until 1600
+		expect(s.triggered).toBe(true);
+		// another full double-tap inside the cooldown window
+		let t = step(s, UP, 1250, 350);
+		t = step(t, DOWN, 1400, 350);
+		expect(t.triggered).toBe(false);
 	});
 
 	test("caps lock held does NOT freeze the detector", () => {
