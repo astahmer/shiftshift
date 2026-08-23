@@ -94,6 +94,21 @@ try {
 
 	say("capturing screenshots");
 	const inputShot = await screenshot("palette-input");
+	// dynamic crop of the palette from the full-screen shot
+	const { x: fx, y: fy, width: fw, height: fh } = frame;
+	const scale = 3024 / 1512; // 2x retina; derive from png width if needed
+	await Bun.spawnSync([
+		"sips",
+		"-c",
+		String(Math.round(fh * scale)),
+		String(Math.round(fw * scale)),
+		"--cropOffset",
+		String(Math.round(fy * scale)),
+		String(Math.round(fx * scale)),
+		"artifacts/screens/palette-input.png",
+		"--out",
+		"artifacts/screens/palette-crop.png",
+	]);
 	await sleep(300);
 	if (!inputShot) {
 		console.log(
