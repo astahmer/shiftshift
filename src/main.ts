@@ -6,6 +6,10 @@
  * same Store interface (see plans/shiftshift.md).
  */
 import { Effect } from "effect";
+
+const T0 = Date.now();
+const mark = (label: string) =>
+	console.log(`[boot] +${Date.now() - T0}ms ${label}`);
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { makeLocalStore, defaultDbPath } from "./store/local";
@@ -45,6 +49,7 @@ import {
 	overlayRpc,
 } from "./palette";
 
+mark("imports done");
 const settings = loadSettings();
 
 // --- single-instance guard ---------------------------------------------------
@@ -115,8 +120,10 @@ async function buildStore(): Promise<Store> {
 	);
 }
 
+mark("store building");
 const store = await buildStore();
 writeFileSync(lockPath, String(process.pid));
+mark("store ready");
 const service = makeCaptureService(store);
 
 initPalette(service);
@@ -170,7 +177,7 @@ function statusLine(): string {
 		: "local · sqlite · ⚠︎ enable Accessibility for selection capture";
 }
 setStatus(statusLine());
-if (settings.clipboardWatch) {
+	if (settings.clipboardWatch) {
 	watch.start();
 	console.log("[shiftshift] clipboard watch: on");
 }
@@ -360,3 +367,4 @@ Bun.serve({
 }
 
 console.log(`[shiftshift] running — double-tap Shift to capture`);
+mark("fully booted");

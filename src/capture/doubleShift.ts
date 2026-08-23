@@ -38,6 +38,25 @@ interface CoreGraphicsLib {
 	};
 }
 
+let appservices: {
+	symbols: {
+		IsSecureEventInputEnabled: { (): boolean };
+	};
+} | null = null;
+
+/** True while a password field / secure input session is active. */
+function secureInputActive(): boolean {
+	try {
+		appservices = dlopen(
+			"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
+			{ IsSecureEventInputEnabled: { args: [], returns: FFIType.bool } },
+		) as unknown as typeof appservices;
+		return appservices!.symbols.IsSecureEventInputEnabled();
+	} catch {
+		return false;
+	}
+}
+
 let lib: CoreGraphicsLib | null = null;
 
 function loadCoreGraphics(): CoreGraphicsLib | null {
@@ -142,8 +161,27 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 		pressStartedAt: 0,
 		cooldownUntil: 0,
 	};
+	const start = (): ShiftState => ({
+		phase: "IDLE",
+		lastReleaseAt: -Infinity,
+		pressStartedAt: 0,
+		cooldownUntil: 0,
+	});
+	let shiftWasDown = false;
 
 	const tick = () => {
+		if (process.env.SHIFTSHIFT_DEBUG_KEYS === "1") {
+			console.log(
+				`[keys] phase=${state.phase} shiftWasDown=${shiftWasDown}`,
+			);
+		}
+		// Password fields: never fire while secure input is active, and
+		// require an observed clean press edge before arming.
+		if (secureInputActive()) {
+			state = { ...start(), lastReleaseAt: -Infinity };
+			shiftWasDown = false;
+			return;
+		}
 		const flags = lib!.symbols.CGEventSourceFlagsState(K_COMBINED_SESSION_STATE);
 		const otherDown = (flags & BigInt(OTHER_MODIFIER_MASK)) !== 0n;
 		const shiftDown =

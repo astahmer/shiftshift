@@ -65,6 +65,11 @@ for i in $(seq 1 30); do
 	sleep 1
 done
 echo "[install] health: ${HEALTH:-UNREACHABLE}"
+
+# Register as login item so the app is ALWAYS resident — cold start then
+# happens invisibly at login instead of on your first double-shift.
+echo "[install] adding login item (runs at login, hidden)…"
+osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/shiftshift.app", hidden:true}' >/dev/null 2>&1 || 	echo "[install] NOTE: login item registration needs Automation consent for System Events"
 echo ""
 echo "NEXT STEPS:"
 echo "  1. System Settings → Privacy & Security → Accessibility"
