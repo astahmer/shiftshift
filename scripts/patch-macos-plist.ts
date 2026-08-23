@@ -50,9 +50,11 @@ function codesignIdentity(): string {
 function patchApp(appPath: string): boolean {
 	const plist = join(appPath, "Contents", "Info.plist");
 	if (!existsSync(plist)) return false;
-	// cottontail leaves a scratch dir inside the bundle during dev; it breaks
-	// `codesign --deep` with "bundle format unrecognized".
-	Bun.spawnSync(["rm", "-rf", join(appPath, "Contents", "MacOS", ".cottontail-tmp")]);
+	// Cottontail probes/creates a scratch dir inside Contents/MacOS at
+	// runtime, which invalidates the code seal. Remove it before signing;
+	// codesign rejects out-of-bundle symlinks, so we re-clean per build.
+	const scratch = join(appPath, "Contents", "MacOS", ".cottontail-tmp");
+	Bun.spawnSync(["rm", "-rf", scratch]);
 	let changed = false;
 	const has = (() => {
 		try {

@@ -9,7 +9,19 @@ export interface CaptureItemDTO {
 	id: string;
 	text: string;
 	source: string;
+	app: string | null;
 	createdAt: number;
+}
+
+interface SettingsDTO {
+	clipboardWatch: boolean;
+	backend: "local" | "atproto";
+	atproto?: {
+		pdsUrl: string;
+		handle: string;
+		appPassword?: string;
+		spaceDid?: string;
+	};
 }
 
 type OverlayRPC = {
@@ -21,6 +33,11 @@ type OverlayRPC = {
 			listCaptures: {
 				params: { query: string; kind?: string };
 				response: { items: CaptureItemDTO[] };
+			};
+			getSettings: { params: {}; response: { settings: SettingsDTO } };
+			saveSettings: {
+				params: { settings: SettingsDTO };
+				response: { ok: boolean };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
 			copyOut: { params: { id: string }; response: { ok: boolean } };
@@ -71,6 +88,13 @@ const input = document.getElementById("capture-input") as HTMLInputElement;
 const listEl = document.getElementById("list")!;
 const statusEl = document.getElementById("status")!;
 const countEl = document.getElementById("count")!;
+const settingsEl = document.getElementById("settings")!;
+const setClipboard = document.getElementById("set-clipboard") as HTMLInputElement;
+const setBackend = document.getElementById("set-backend") as HTMLSelectElement;
+const atprotoFields = document.getElementById("atproto-fields")!;
+const setPds = document.getElementById("set-pds") as HTMLInputElement;
+const setHandle = document.getElementById("set-handle") as HTMLInputElement;
+const setPassword = document.getElementById("set-password") as HTMLInputElement;
 
 // --- state ------------------------------------------------------------------
 
@@ -151,8 +175,19 @@ const FILTER_LABELS: Record<string, string> = {
 	todo: "todos",
 };
 
+/** text → earliest capture time; later same-text rows are duplicates. */
+function firstSeenByText(): Map<string, number> {
+	const map = new Map<string, number>();
+	// items are newest-first; the OLDEST occurrence sets the marker
+	for (const item of [...items].reverse()) {
+		if (!map.has(item.text)) map.set(item.text, item.createdAt);
+	}
+	return map;
+}
+
 function render(): void {
 	const rows = visibleRows();
+	const firstSeen = firstSeenByText();
 	countEl.textContent =
 		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") + `${rows.length} items`;
 	listEl.innerHTML = "";
@@ -171,8 +206,14 @@ function render(): void {
 		text.textContent = preview(item.text);
 		const meta = document.createElement("div");
 		meta.className = "meta";
+		const origin = item.app ? ` · ${item.app}` : "";
+		const dupOf = firstSeen.get(item.text);
+		const dup =
+			dupOf !== undefined && dupOf !== item.createdAt
+				? ` · dup from ${ago(dupOf)} ago`
+				: "";
 		meta.textContent =
-			`${item.source} · ${ago(item.createdAt)}` +
+			`${item.source}${origin} · ${ago(item.createdAt)}${dup}` +
 			(nav.navMode && nav.selected === index ? " · ⏎ copy · ⌘⌫ delete" : "");
 		row.append(text, meta);
 		row.addEventListener("click", () => {
@@ -192,6 +233,7 @@ function setStatus(status: string): void {
 }
 
 function showPalette(): void {
+	settingsEl.classList.add("hidden");
 	flashEl.classList.add("hidden");
 	paletteEl.classList.remove("hidden");
 	input.value = "";
@@ -200,6 +242,50 @@ function showPalette(): void {
 	input.focus();
 	void refresh();
 }
+
+// --- settings panel ---------------------------------------------------------
+
+async function openSettings(): Promise<void> {
+	const { settings } = await rpc.request.getSettings({});
+	setClipboard.checked = settings.clipboardWatch;
+	setBackend.value = settings.backend;
+	setPds.value = settings.atproto?.pdsUrl ?? "";
+	setHandle.value = settings.atproto?.handle ?? "";
+	setPassword.value = settings.atproto?.appPassword ?? "";
+	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
+	paletteEl.classList.add("hidden");
+	flashEl.classList.add("hidden");
+	settingsEl.classList.remove("hidden");
+}
+
+setBackend.addEventListener("change", () => {
+	atprotoFields.classList.toggle("hidden", setBackend.value !== "atproto");
+});
+
+document.getElementById("set-save")!.addEventListener("click", async () => {
+	const prevBackend = (await rpc.request.getSettings({})).settings.backend;
+	const backend = setBackend.value as SettingsDTO["backend"];
+	await rpc.request.saveSettings({
+		settings: {
+			clipboardWatch: setClipboard.checked,
+			backend,
+			atproto:
+				backend === "atproto"
+					? {
+							pdsUrl: setPds.value.trim(),
+							handle: setHandle.value.trim(),
+							appPassword: setPassword.value || undefined,
+						}
+					: undefined,
+		},
+	});
+	if (prevBackend !== backend) {
+		setStatus("backend changed — restart shiftshift to apply");
+	}
+	showPalette();
+});
+
+document.getElementById("set-cancel")!.addEventListener("click", () => showPalette());
 
 /** Tab cycles the kind filter: all → notes → todos → all. */
 function cycleKindFilter(): void {
@@ -218,6 +304,12 @@ function showFlash(message: string): void {
 async function saveTyped(): Promise<void> {
 	const text = input.value.trim();
 	if (!text) return;
+	if (text === "/settings") {
+		input.value = "";
+		query = "";
+		await openSettings();
+		return;
+	}
 	await rpc.request.saveCapture({ text });
 	await rpc.request.hideOverlay({});
 }

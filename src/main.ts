@@ -19,8 +19,9 @@ import {
 } from "./capture/grabSelection";
 import { Utils } from "electrobun/main";
 import { ClipboardWatch } from "./capture/clipboardWatch";
+import { getFrontApp } from "./capture/frontApp";
 import { loadSettings } from "./settings";
-import { setOnCopyOut } from "./palette";
+import { setOnCopyOut, setOnSettingsSaved } from "./palette";
 import {
 	initPalette,
 	openInput,
@@ -48,13 +49,13 @@ async function buildStore(): Promise<Store> {
 			getToken: () => session.accessJwt,
 		});
 	}
-	return makeLocalStore(defaultDbPath());
+	return makeLocalStore(
+		process.env.SHIFTSHIFT_DB_PATH ?? defaultDbPath(),
+	);
 }
 
 const store = await buildStore();
-const service = makeCaptureService(store, {
-	dedupeWindowMs: settings.dedupeWindowMs,
-});
+const service = makeCaptureService(store);
 
 initPalette(service);
 
@@ -75,6 +76,15 @@ if (settings.clipboardWatch) {
 	watch.start();
 	console.log("[shiftshift] clipboard watch: on");
 }
+setOnSettingsSaved((next) => {
+	if (next.clipboardWatch && !watch.isRunning()) {
+		watch.start();
+		console.log("[shiftshift] clipboard watch: on");
+	} else if (!next.clipboardWatch && watch.isRunning()) {
+		watch.stop();
+		console.log("[shiftshift] clipboard watch: off");
+	}
+});
 console.log(
 	`[shiftshift] accessibility granted: ${isAccessibilityGranted()}`,
 );
@@ -92,14 +102,20 @@ async function handleDoubleShift(): Promise<void> {
 	}
 	watch.suppress();
 	const grab = await Effect.runPromise(grabSelection());
+	const app = await Effect.runPromise(getFrontApp());
 	watch.suppress(2000); // covers the delayed clipboard restore
 	if (grab.text) {
 		const text = grab.text.trim();
 		if (text.length > 0) {
 			await Effect.runPromise(
-				service.put({ text, source: "selection", kind: "note" }),
+				service.put({
+					text,
+					source: "selection",
+					kind: "note",
+					app: app?.name ?? null,
+				}),
 			);
-			openFlash("captured ✓");
+			openFlash(`captured ✓${app ? ` — ${app.name}` : ""}`);
 			return;
 		}
 	}
@@ -125,6 +141,7 @@ process.on("exit", () => stopDoubleShift());
 
 const HEALTH_PORT = Number(process.env.SHIFTSHIFT_HEALTH_PORT ?? 47474);
 
+try {
 Bun.serve({
 	port: HEALTH_PORT,
 	hostname: "127.0.0.1",
@@ -181,5 +198,10 @@ Bun.serve({
 		return new Response("error", { status: 500 });
 	},
 });
+} catch (e) {
+	console.log(
+		`[shiftshift] health/test server unavailable (port ${HEALTH_PORT} in use by another instance)`,
+	);
+}
 
-console.log(`[shiftshift] running — double-tap Shift to capture · :${HEALTH_PORT}/health`);
+console.log(`[shiftshift] running — double-tap Shift to capture`);

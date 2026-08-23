@@ -40,35 +40,14 @@ function systemWriteClipboard(text: string): void {
 
 export function makeCaptureService(
 	store: Store,
-	opts: {
-		dedupeWindowMs?: number;
-		writeClipboard?: (text: string) => void;
-	} = {},
+	opts: { writeClipboard?: (text: string) => void } = {},
 ): CaptureServiceApi {
 	const writeClipboard = opts.writeClipboard ?? systemWriteClipboard;
 	return {
 		put: (input) =>
-			Effect.gen(function* () {
-				// Dedupe: identical text captured within the window returns the
-				// existing item instead of a duplicate row.
-				const window = opts.dedupeWindowMs ?? 0;
-				if (window > 0 && input.text.trim().length > 0) {
-					const recent = yield* store.list({ limit: 1 }).pipe(
-						Effect.mapError((e) => new CaptureError(e.message)),
-					);
-					const head = recent[0];
-					if (
-						head &&
-						head.text === input.text &&
-						Date.now() - head.createdAt < window
-					) {
-						return head;
-					}
-				}
-				return yield* store
-					.put(input)
-					.pipe(Effect.mapError((e) => new CaptureError(e.message)));
-			}),
+			store
+				.put(input)
+				.pipe(Effect.mapError((e) => new CaptureError(e.message))),
 		list: (options) =>
 			store
 				.list(options)

@@ -22,13 +22,9 @@ describe("settings", () => {
 	test("save → load roundtrip preserves overrides + defaults", () => {
 		const dir = tmpDir();
 		const path = settingsPath(dir);
-		saveSettings(
-			{ ...DEFAULT_SETTINGS, clipboardWatch: false, dedupeWindowMs: 5000 },
-			path,
-		);
+		saveSettings({ ...DEFAULT_SETTINGS, clipboardWatch: false }, path);
 		const s = loadSettings(path);
 		expect(s.clipboardWatch).toBe(false);
-		expect(s.dedupeWindowMs).toBe(5000);
 		expect(s.backend).toBe("local");
 	});
 

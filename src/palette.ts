@@ -15,12 +15,22 @@ import {
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
 import type { CaptureItem } from "./store/types";
+import {
+	loadSettings,
+	saveSettings,
+	type Settings,
+} from "./settings";
 
 type OverlayRPC = {
 	bun: {
 		requests: {
 			readClipboard: { params: {}; response: { text: string } };
 			writeClipboard: { params: { text: string }; response: { ok: boolean } };
+			getSettings: { params: {}; response: { settings: Settings } };
+			saveSettings: {
+				params: { settings: Settings };
+				response: { ok: boolean };
+			};
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
 				params: { query: string; kind?: string };
@@ -54,6 +64,7 @@ interface CaptureItemDTO {
 	id: string;
 	text: string;
 	source: string;
+	app: string | null;
 	createdAt: number;
 }
 
@@ -61,6 +72,7 @@ const toDTO = (item: CaptureItem): CaptureItemDTO => ({
 	id: item.id,
 	text: item.text,
 	source: item.source,
+	app: item.app,
 	createdAt: item.createdAt,
 });
 
@@ -80,6 +92,17 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 			requests: {
 				readClipboard: () => {
 					return { text: Utils.clipboardReadText() ?? "" };
+				},
+				getSettings: () => ({ settings: loadSettings() }),
+				saveSettings: ({ settings }) => {
+					try {
+						saveSettings(settings);
+						onSettingsSaved?.(settings);
+						return { ok: true };
+					} catch (e) {
+						console.error("[shiftshift] saveSettings failed", e);
+						return { ok: false };
+					}
 				},
 				writeClipboard: ({ text }) => {
 					Utils.clipboardWriteText(text);
@@ -285,4 +308,12 @@ let onCopyOut: (() => void) | null = null;
  * (lets the clipboard watcher skip our own writes). */
 export function setOnCopyOut(fn: () => void): void {
 	onCopyOut = fn;
+}
+
+let onSettingsSaved: ((settings: Settings) => void) | null = null;
+/** Register a callback fired when settings are saved from the overlay. */
+export function setOnSettingsSaved(
+	fn: (settings: Settings) => void,
+): void {
+	onSettingsSaved = fn;
 }

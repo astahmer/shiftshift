@@ -12,6 +12,15 @@ import { dlopen, FFIType } from "bun:ffi";
 // kCGEventSourceStateCombinedSessionState = 0
 const K_COMBINED_SESSION_STATE = 0;
 const NX_SHIFT_MASK = 0x0002_0000; // kCGEventFlagMaskShift
+// Other modifiers disqualify a tap: pressing Cmd+Shift / Alt+Shift etc. for
+// some unrelated shortcut must never open the overlay.
+const OTHER_MODIFIER_MASK =
+	0x0001_0000 | // alpha shift (caps lock)
+		0x0004_0000 | // control
+		0x0008_0000 | // option/alt
+		0x0010_0000 | // command
+		0x0000_0040 | // function key held
+		0x0000_0020; // help
 const DOUBLE_TAP_WINDOW_MS = 350;
 const POLL_MS = 40;
 
@@ -61,7 +70,10 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 
 	const tick = () => {
 		const flags = lib!.symbols.CGEventSourceFlagsState(K_COMBINED_SESSION_STATE);
-		const shiftDown = (flags & BigInt(NX_SHIFT_MASK)) !== 0n;
+		const otherDown =
+			(flags & BigInt(OTHER_MODIFIER_MASK)) !== 0n;
+		const shiftDown =
+			(flags & BigInt(NX_SHIFT_MASK)) !== 0n && !otherDown;
 		if (shiftDown && !shiftWasDown) {
 			const now = Date.now();
 			if (now - lastReleaseAt <= (options.windowMs ?? DOUBLE_TAP_WINDOW_MS)) {

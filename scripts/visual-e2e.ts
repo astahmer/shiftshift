@@ -56,6 +56,11 @@ Bun.spawnSync(["hutch", "electrobun", "build"], { stdout: "ignore", stderr: "ign
 const dev = Bun.spawn(["hutch", "electrobun", "dev"], {
 	stdout: "ignore",
 	stderr: "ignore",
+	env: {
+		...process.env,
+		SHIFTSHIFT_DB_PATH: `/tmp/shiftshift-e2e-${Date.now()}.db`,
+		SHIFTSHIFT_HEALTH_PORT: String(PORT),
+	},
 });
 try {
 	let healthy = false;

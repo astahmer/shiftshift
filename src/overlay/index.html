@@ -13,6 +13,30 @@
 		</div>
 	</div>
 
+	<div id="settings" class="palette settings hidden">
+		<div class="settings-title">Settings</div>
+		<label class="setting-row">
+			<input type="checkbox" id="set-clipboard" />
+			<span>Clipboard watch (auto-capture copies)</span>
+		</label>
+		<label class="setting-row">
+			<span>Backend</span>
+			<select id="set-backend">
+				<option value="local">Local SQLite</option>
+				<option value="atproto">atproto space</option>
+			</select>
+		</label>
+		<div id="atproto-fields" class="hidden">
+			<input id="set-pds" type="text" placeholder="PDS URL (https://…)" spellcheck="false" />
+			<input id="set-handle" type="text" placeholder="handle (you.example.com)" spellcheck="false" />
+			<input id="set-password" type="password" placeholder="app password" />
+		</div>
+		<div class="settings-actions">
+			<button id="set-save">Save</button>
+			<button id="set-cancel">Cancel</button>
+		</div>
+	</div>
+
 	<div id="palette" class="palette hidden">
 		<input id="capture-input" type="text" spellcheck="false" autocomplete="off"
 			placeholder="Capture anything…" />

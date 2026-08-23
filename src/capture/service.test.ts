@@ -6,12 +6,11 @@ import { Effect } from "effect";
 import { makeLocalStore } from "../store/local";
 import { makeCaptureService } from "./service";
 
-function tempService(dedupeWindowMs = 0) {
+function tempService() {
 	const dir = mkdtempSync(join(tmpdir(), "shiftshift-svc-"));
 	const store = makeLocalStore(join(dir, "test.db"));
 	let clipboard = "";
-	const service = makeCaptureService(store, {
-		dedupeWindowMs,
+	const service = makeCaptureService(store,{
 		writeClipboard: (t) => {
 			clipboard = t;
 		},
@@ -20,28 +19,10 @@ function tempService(dedupeWindowMs = 0) {
 }
 
 describe("capture service", () => {
-	test("dedupe collapses identical text within the window", async () => {
-		const { service } = tempService(60_000);
-		const a = await Effect.runPromise(service.put({ text: "same", source: "typed" }));
-		const b = await Effect.runPromise(service.put({ text: "same", source: "selection" }));
-		expect(b.id).toBe(a.id);
-		const rows = await Effect.runPromise(service.list());
-		expect(rows).toHaveLength(1);
-	});
-
-	test("dedupe window expiry creates a new capture", async () => {
-		const { service } = tempService(30); // 30ms window
-		await Effect.runPromise(service.put({ text: "again", source: "typed" }));
-		await new Promise((r) => setTimeout(r, 50));
-		await Effect.runPromise(service.put({ text: "again", source: "typed" }));
-		const rows = await Effect.runPromise(service.list());
-		expect(rows).toHaveLength(2);
-	});
-
-	test("no dedupe when window disabled", async () => {
+	test("identical captures are both stored (UI marks dupes)", async () => {
 		const { service } = tempService();
-		await Effect.runPromise(service.put({ text: "dup", source: "typed" }));
-		await Effect.runPromise(service.put({ text: "dup", source: "typed" }));
+		await Effect.runPromise(service.put({ text: "same", source: "typed" }));
+		await Effect.runPromise(service.put({ text: "same", source: "selection" }));
 		const rows = await Effect.runPromise(service.list());
 		expect(rows).toHaveLength(2);
 	});

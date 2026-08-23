@@ -17,15 +17,12 @@ export interface AtprotoSettings {
 export interface Settings {
 	/** Auto-capture anything copied to the system clipboard. */
 	clipboardWatch: boolean;
-	/** Skip saving if identical text was captured this many ms ago. */
-	dedupeWindowMs: number;
 	backend: "local" | "atproto";
 	atproto?: AtprotoSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
 	clipboardWatch: true,
-	dedupeWindowMs: 60_000,
 	backend: "local",
 };
 

@@ -39,6 +39,10 @@ export class ClipboardWatch {
 		this.suppressUntil = Date.now() + ms;
 	}
 
+	isRunning(): boolean {
+		return this.timer !== null;
+	}
+
 	start(): void {
 		if (this.timer) return;
 		this.timer = setInterval(() => void this.tick(), this.opts.pollMs);

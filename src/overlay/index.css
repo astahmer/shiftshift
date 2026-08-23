@@ -20,7 +20,7 @@ body {
 	background: transparent;
 	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
 	color: var(--text);
-	overflow: hidden;
+	/* no global overflow hidden — rows must never clip */
 	user-select: none;
 	-webkit-user-select: none;
 	cursor: default;
@@ -106,10 +106,9 @@ body {
 	display: flex;
 	flex-direction: column;
 	gap: 3px;
-	padding: 8px 11px;
+	padding: 9px 11px;
 	border-radius: 9px;
-	min-height: 40px;
-	justify-content: center;
+	line-height: 1.35;
 }
 
 .row.selected {
@@ -119,7 +118,7 @@ body {
 .row .text {
 	font-size: 13px;
 	white-space: nowrap;
-	overflow: hidden;
+	/* no global overflow hidden — rows must never clip */
 	text-overflow: ellipsis;
 	user-select: none;
 }
@@ -156,4 +155,80 @@ body {
 	padding: 14px 12px;
 	font-size: 13px;
 	color: var(--faint);
+}
+
+/* --- settings panel --- */
+
+.settings {
+	gap: 10px;
+}
+
+.settings-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--text);
+	padding: 2px 4px;
+}
+
+.setting-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 13px;
+	padding: 0 4px;
+}
+
+.setting-row input[type="checkbox"] {
+	accent-color: var(--accent);
+}
+
+.setting-row select,
+#atproto-fields input {
+	background: rgba(255, 255, 255, 0.045);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	color: var(--text);
+	font-family: inherit;
+	font-size: 13px;
+	padding: 7px 9px;
+	outline: none;
+	flex: 1;
+}
+
+#set-backend {
+	margin-left: auto;
+}
+
+#atproto-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 0 4px;
+}
+
+.settings-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+	padding-top: 2px;
+}
+
+.settings-actions button {
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	color: var(--text);
+	font-family: inherit;
+	font-size: 13px;
+	padding: 6px 14px;
+	cursor: pointer;
+}
+
+.settings-actions button:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+#set-save {
+	background: var(--accent);
+	border-color: transparent;
 }
