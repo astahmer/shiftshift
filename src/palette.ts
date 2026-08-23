@@ -23,7 +23,7 @@ import type { CaptureItem } from "./store/types";
 import { fuzzyScore } from "./lib/fuzzy";
 
 const theme = {
-	panel: "#16161eee",
+	panel: "#1c1c28f5",
 	line: "#2a2a3e",
 	row: "#00000000",
 	rowSelected: "#262649",
@@ -35,32 +35,16 @@ const theme = {
 	bad: "#f7768e",
 };
 
-const FULL_W = 620;
-const ROW_H = 40;
-const ROW_GAP = 2;
-const MAX_VISIBLE_ROWS = 5;
 const FLASH_MS = 900;
-// Height bookkeeping: fixed chrome + per-row sizing so the window hugs content.
-const PAD = 10;
-const GAP = 8;
-const INPUT_H = 52;
-const FOOTER_H = 24;
-const FLASH_H = 64;
-
-function listHeight(rows: number): number {
-	return rows * (ROW_H + ROW_GAP);
-}
-
-function paletteHeight(rows: number): number {
-	return (
-		PAD * 2 +
-		INPUT_H +
-		GAP +
-		listHeight(Math.min(Math.max(rows, 0), MAX_VISIBLE_ROWS)) +
-		GAP +
-		FOOTER_H
-	);
-}
+import {
+	FLASH_H,
+	FULL_W,
+	MAX_VISIBLE_ROWS,
+	ROW_GAP,
+	ROW_H,
+	paletteHeight,
+	listHeight,
+} from "./paletteGeometry";
 
 // --- reactive state ---------------------------------------------------------
 
@@ -299,11 +283,12 @@ function InputView(): void {
 				value: query,
 				onInput: setQuery,
 				onSubmit: submit,
-				placeholder: "capture… (enter saves · ↓ browse · ⏎ copy)",
+				placeholder: "Capture anything…",
 				autofocus: true,
 				size: 17,
-				pad: 12,
-				bg: "#10101a",
+				pad: 14,
+				radius: 10,
+				bg: "#12121c",
 				focusBorderColor: theme.accent,
 			});
 			ui.box(
@@ -322,7 +307,7 @@ function InputView(): void {
 					);
 				},
 			);
-			ui.row({ pad: 4, gap: 8, align: "center" }, () => {
+			ui.row({ pad: 6, gap: 8, align: "center" }, () => {
 				ui.text(live(() => statusText()), { size: 9, color: theme.textFaint });
 				ui.spacer();
 				ui.text(live(() => `${filteredItems().length} items`), {

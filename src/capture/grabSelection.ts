@@ -67,6 +67,18 @@ export function isAccessibilityGranted(): boolean {
 	return appservices!.symbols.AXIsProcessTrusted();
 }
 
+let openedSettings = false;
+
+/** Open System Settings at the Accessibility pane (no permission needed). */
+export function openAccessibilitySettings(): void {
+	if (openedSettings) return;
+	openedSettings = true;
+	Bun.spawn(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"], {
+		stdout: "ignore",
+		stderr: "ignore",
+	});
+}
+
 function sendCmdC(): void {
 	const cg = coregraphics!.symbols;
 	const down = cg.CGEventCreateKeyboardEvent(null, VKEY_C, true);

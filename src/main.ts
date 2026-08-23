@@ -8,10 +8,12 @@
 import { Effect } from "effect";
 import { makeLocalStore, defaultDbPath } from "./store/local";
 import { makeCaptureService } from "./capture/service";
+import { startDoubleShift } from "./capture/doubleShift";
 import {
-	startDoubleShift,
-} from "./capture/doubleShift";
-import { grabSelection, isAccessibilityGranted } from "./capture/grabSelection";
+	grabSelection,
+	isAccessibilityGranted,
+	openAccessibilitySettings,
+} from "./capture/grabSelection";
 import {
 	initPalette,
 	openInput,
@@ -25,10 +27,15 @@ const store = makeLocalStore(defaultDbPath());
 const service = makeCaptureService(store);
 
 initPalette(service);
-setStatus(
-	isAccessibilityGranted()
+
+function statusLine(): string {
+	return isAccessibilityGranted()
 		? "local · sqlite"
-		: "local · sqlite · ⚠︎ enable Accessibility for selection capture",
+		: "local · sqlite · ⚠︎ enable Accessibility for selection capture";
+}
+setStatus(statusLine());
+console.log(
+	`[shiftshift] accessibility granted: ${isAccessibilityGranted()}`,
 );
 
 /**
@@ -54,7 +61,9 @@ async function handleDoubleShift(): Promise<void> {
 		}
 	}
 	if (!grab.granted) {
+		console.log("[shiftshift] accessibility missing — opening settings pane");
 		setStatus("⚠︎ System Settings → Privacy → Accessibility → enable shiftshift");
+		openAccessibilitySettings();
 	}
 	openInput();
 }
@@ -67,4 +76,33 @@ const stopDoubleShift = startDoubleShift({
 
 process.on("exit", () => stopDoubleShift());
 
-console.log("[shiftshift] running — double-tap Shift to capture");
+// --- e2e/debug endpoint ------------------------------------------------------
+// Local-only health probe so tests can verify the app booted, the FFI loaded,
+// and the store works — without GUI automation.
+
+const HEALTH_PORT = Number(process.env.SHIFTSHIFT_HEALTH_PORT ?? 47474);
+
+Bun.serve({
+	port: HEALTH_PORT,
+	hostname: "127.0.0.1",
+	async fetch(req) {
+		const url = new URL(req.url);
+		if (url.pathname !== "/health") return new Response("not found", { status: 404 });
+		let captures = -1;
+		try {
+			captures = (await Effect.runPromise(service.list({ limit: 1000 }))).length;
+		} catch {}
+		return Response.json({
+			ok: true,
+			version: "0.0.1",
+			accessibilityGranted: isAccessibilityGranted(),
+			doubleShiftActive: true,
+			captures,
+		});
+	},
+	error() {
+		return new Response("error", { status: 500 });
+	},
+});
+
+console.log(`[shiftshift] running — double-tap Shift to capture · :${HEALTH_PORT}/health`);

@@ -1,20 +1,14 @@
 /**
- * textInput fork with clipboard paste (Cmd+V / Ctrl+V).
+ * textInput fork with clipboard paste (Cmd+V).
  *
  * Upstream's `electrobun/main/ui` textInput has no paste handling — its pure
- * edit reducer can't reach the clipboard. This copy adds it at the key-event
- * layer. Everything else mirrors upstream; drop this file when upstream ships
- * native paste.
+ * edit reducer can't reach the clipboard. Editing runs through our pure
+ * `createEditHandler` (see editHandler.ts, which carries the tests); this file
+ * only wires rendering. Drop when upstream ships native paste.
  */
 import { cleanup, inert, live, signal } from "electrobun/main/ui";
-import {
-	applyEditKey,
-	Mod,
-	ui,
-	getUiContext,
-	type KeyEventInfo,
-	type Reactive,
-} from "electrobun/main/ui";
+import { ui, getUiContext, type Reactive } from "electrobun/main/ui";
+import { createEditHandler } from "./editHandler";
 import { Utils } from "electrobun/main";
 
 export interface TextInputProps {
@@ -38,9 +32,6 @@ export interface TextInputProps {
 	focusBorderColor?: Reactive<string | number>;
 }
 
-// macOS virtual key code for 'v' (upstream Key map has no letter keys)
-const PASTE_KEY = 0x09;
-
 export function textInput(props: TextInputProps): number {
 	const ctx = getUiContext();
 	const size = props.size ?? 14;
@@ -48,11 +39,17 @@ export function textInput(props: TextInputProps): number {
 	const placeholder = props.placeholderColor ?? "#616178";
 	const caretColor = props.caretColor ?? "#e4e4f0";
 
-	const [caret, setCaret] = signal(inert(props.value).length);
 	const [blinkOn, setBlinkOn] = signal(true);
 
 	let id = 0;
 	const focused = () => ctx.focusedId() === id;
+
+	const handler = createEditHandler({
+		value: props.value,
+		onInput: props.onInput,
+		onSubmit: props.onSubmit,
+		readClipboard: () => Utils.clipboardReadText(),
+	});
 
 	const unwrap = (
 		v: Reactive<string | number> | undefined,
@@ -68,54 +65,15 @@ export function textInput(props: TextInputProps): number {
 			? unwrap(props.focusBorderColor, "#9d7cd8")
 			: unwrap(props.borderColor, "#2a2a3e");
 
-	function insertAtCaret(text: string): void {
-		const value = inert(props.value);
-		const result = applyEditKey({ value, caret: inert(caret) }, 0, 0, text);
-		if (!result.handled) return;
-		setCaret(result.caret);
-		setBlinkOn(true);
-		if (result.value !== value) props.onInput(result.value);
-	}
-
-	const handleKey = (e: KeyEventInfo): boolean => {
-		if (
-			e.keyCode === PASTE_KEY &&
-			(e.modifiers & Mod.Cmd) !== 0 &&
-			!e.isRepeat
-		) {
-			const clip = Utils.clipboardReadText();
-			if (clip !== null && clip.length > 0) insertAtCaret(clip);
-			return true;
-		}
-		const value = inert(props.value);
-		// applyEditKey clamps the caret itself; String.slice clamps in render.
-		const result = applyEditKey(
-			{ value, caret: inert(caret) },
-			e.keyCode,
-			e.modifiers,
-			e.chars,
-		);
-		if (!result.handled) return false;
-		if (result.submit) {
-			props.onSubmit?.(value);
-			return true;
-		}
-		setCaret(result.caret);
-		setBlinkOn(true);
-		if (result.value !== value) props.onInput(result.value);
-		return true;
-	};
-	const handleText = (text: string): boolean => {
-		insertAtCaret(text);
-		return true;
-	};
-
 	id = ui.row(
 		{
 			focusable: true,
-			onKeyDown: handleKey,
-			onTextInput: handleText,
-			onClick: () => setCaret(inert(props.value).length),
+			onKeyDown: (e) => handler.handleKey(e),
+			onTextInput: (text) => {
+				handler.handleKey({ keyCode: 0, modifiers: 0, isRepeat: false, chars: text });
+				return true;
+			},
+			onClick: () => ctx.setFocused(id),
 			grow: props.grow,
 			width: props.width,
 			pad: props.pad ?? 10,
@@ -127,20 +85,22 @@ export function textInput(props: TextInputProps): number {
 		},
 		() => {
 			const value = inert(props.value);
-			const before = value.slice(0, inert(caret));
-			const after = value.slice(inert(caret));
+			const before = value.slice(0, handler.caret);
+			const after = value.slice(handler.caret);
 			if (value.length === 0 && props.placeholder && !focused()) {
 				ui.text(props.placeholder, { size, color: placeholder });
 				return;
 			}
 			ui.text(before || "", { size, color });
 			ui.dynamic({}, () => {
-				if (focused() && blinkOn()) {
+				// Always reserve the caret slot while focused (toggle alpha, not
+				// node presence) so blinking never shifts the text layout.
+				if (focused()) {
 					ui.box({
 						width: Math.max(1, Math.round(size * 0.55)),
 						height: Math.round(size * 1.35),
 						radius: 1,
-						bg: caretColor,
+						bg: blinkOn() ? caretColor : "#00000000",
 					});
 				}
 			});
