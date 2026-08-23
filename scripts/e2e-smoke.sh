@@ -61,6 +61,13 @@ else
 	pass "clean boot log"
 fi
 
+say "visual e2e (drives the real UI via /test hooks)"
+if bun scripts/visual-e2e.ts; then
+	pass "visual e2e"
+else
+	fail "visual e2e"
+fi
+
 say "accessibility state visible for diagnosis"
 python3 -c "
 import json,sys

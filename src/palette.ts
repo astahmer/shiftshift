@@ -10,6 +10,7 @@ import {
 	BrowserWindow,
 	Screen,
 	ApplicationMenu,
+	Utils,
 } from "electrobun/main";
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
@@ -18,6 +19,8 @@ import type { CaptureItem } from "./store/types";
 type OverlayRPC = {
 	bun: {
 		requests: {
+			readClipboard: { params: {}; response: { text: string } };
+			writeClipboard: { params: { text: string }; response: { ok: boolean } };
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
 				params: { query: string };
@@ -75,6 +78,13 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 		maxRequestTime: 10000,
 		handlers: {
 			requests: {
+				readClipboard: () => {
+					return { text: Utils.clipboardReadText() ?? "" };
+				},
+				writeClipboard: ({ text }) => {
+					Utils.clipboardWriteText(text);
+					return { ok: true };
+				},
 				saveCapture: ({ text }) => {
 					if (deps) {
 						void Effect.runPromise(
@@ -122,7 +132,7 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 	},
 });
 
-export const overlayWindow = new BrowserWindow({
+const overlayWindow = new BrowserWindow({
 	title: "shiftshift",
 	url: "views://overlay/index.html",
 	rpc: overlayRpc,
@@ -191,6 +201,11 @@ function applyHeight(h: number): void {
 
 export function isOpen(): boolean {
 	return visible;
+}
+
+/** Logical window frame, for tests/diagnostics. */
+export function getFrame(): { x: number; y: number; width: number; height: number } {
+	return overlayWindow.getFrame();
 }
 
 /** Register the capture service (called once from main). */

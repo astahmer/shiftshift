@@ -3,6 +3,7 @@
  * all provided by WebKit), talking to the main process over Electrobun RPC.
  */
 import { Electroview } from "electrobun/view";
+import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 
 export interface CaptureItemDTO {
 	id: string;
@@ -14,6 +15,8 @@ export interface CaptureItemDTO {
 type OverlayRPC = {
 	bun: {
 		requests: {
+			readClipboard: { params: {}; response: { text: string } };
+			writeClipboard: { params: { text: string }; response: { ok: boolean } };
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
 				params: { query: string };
@@ -72,8 +75,7 @@ const countEl = document.getElementById("count")!;
 // --- state ------------------------------------------------------------------
 
 let items: CaptureItemDTO[] = [];
-let selected = 0;
-let navMode = false;
+let nav: NavState = { ...INITIAL_NAV };
 let query = "";
 let listRequestId = 0;
 
@@ -119,7 +121,7 @@ async function refresh(): Promise<void> {
 	const { items: rows } = await rpc.request.listCaptures({ query: query.trim() });
 	if (requestId !== listRequestId) return; // stale response
 	items = rows;
-	selected = Math.min(selected, Math.max(0, rows.length - 1));
+	nav = { ...nav, selected: Math.min(nav.selected, Math.max(0, rows.length - 1)) };
 	render();
 	syncHeight();
 }
@@ -142,25 +144,25 @@ function render(): void {
 	}
 	rows.forEach((item, index) => {
 		const row = document.createElement("div");
-		row.className = `row${navMode && selected === index ? " selected" : ""}`;
+		row.className = `row${nav.navMode && nav.selected === index ? " selected" : ""}`;
 		const text = document.createElement("div");
 		text.className = "text";
 		text.textContent = preview(item.text);
 		const meta = document.createElement("div");
 		meta.className = "meta";
 		meta.textContent =
-			item.source + (navMode && selected === index ? " · ⏎ copy · ⌘⌫ delete" : "");
+			item.source +
+			(nav.navMode && nav.selected === index ? " · ⏎ copy · ⌘⌫ delete" : "");
 		row.append(text, meta);
 		row.addEventListener("click", () => {
-			selected = index;
-			navMode = true;
+			nav = { selected: index, navMode: true };
 			render();
 		});
 		row.addEventListener("dblclick", () => void copyOut(item.id));
 		listEl.appendChild(row);
 	});
 	// keep selection in view
-	const sel = listEl.children[selected] as HTMLElement | undefined;
+	const sel = listEl.children[nav.selected] as HTMLElement | undefined;
 	sel?.scrollIntoView({ block: "nearest" });
 }
 
@@ -173,8 +175,7 @@ function showPalette(): void {
 	paletteEl.classList.remove("hidden");
 	input.value = "";
 	query = "";
-	selected = 0;
-	navMode = false;
+	nav = { ...INITIAL_NAV };
 	input.focus();
 	void refresh();
 }
@@ -199,16 +200,50 @@ async function copyOut(id: string): Promise<void> {
 
 // --- events -----------------------------------------------------------------
 
+/**
+ * Edit-key fallback: WKWebView routes Cmd+C/V/X/A through NSResponder
+ * selectors that need a menu; even with the menu wired, some builds don't
+ * reach the webview. Handle explicitly so clipboard editing always works.
+ */
+async function handleEditKey(key: string, focused: boolean): Promise<void> {
+	if (key === "a" && focused) {
+		input.select();
+		return;
+	}
+	if (key === "c" || key === "x") {
+		const sel = input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0);
+		if (!sel) return;
+		await rpc.request.writeClipboard({ text: sel });
+		if (key === "x" && focused) {
+			const start = input.selectionStart ?? 0;
+			input.setRangeText("", start, input.selectionEnd ?? 0, "end");
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+		return;
+	}
+	if (key === "v" && focused) {
+		const { text } = await rpc.request.readClipboard({});
+		if (!text) return;
+		const start = input.selectionStart ?? input.value.length;
+		const end = input.selectionEnd ?? start;
+		input.setRangeText(text, start, end, "end");
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	}
+}
+
 input.addEventListener("input", () => {
 	query = input.value;
-	selected = 0;
-	navMode = false;
+	nav = { ...INITIAL_NAV };
 	render();
 	syncHeight();
 	void refresh();
 });
 
 document.addEventListener("keydown", (e) => {
+	const mod = e.metaKey || e.ctrlKey;
+	if (mod && ["c", "x", "v", "a"].includes(e.key.toLowerCase())) {
+		void handleEditKey(e.key.toLowerCase(), document.activeElement === input);
+	}
 	if (e.key === "Escape") {
 		e.preventDefault();
 		void rpc.request.hideOverlay({});
@@ -216,29 +251,27 @@ document.addEventListener("keydown", (e) => {
 	}
 	if (e.key === "ArrowDown") {
 		e.preventDefault();
-		selected = Math.min(visibleRows().length - 1, selected + 1);
-		navMode = true;
+		nav = moveDown(nav, visibleRows().length);
 		render();
 		return;
 	}
 	if (e.key === "ArrowUp") {
 		e.preventDefault();
-		selected = Math.max(0, selected - 1);
-		if (selected <= 0) navMode = false;
+		nav = moveUp(nav);
 		render();
 		return;
 	}
 	if ((e.metaKey || e.ctrlKey) && e.key === "Backspace") {
 		e.preventDefault();
-		if (!navMode) return;
-		const item = visibleRows()[selected];
+		if (!nav.navMode) return;
+		const item = visibleRows()[nav.selected];
 		if (item) void rpc.request.deleteCapture({ id: item.id }).then(refresh);
 		return;
 	}
 	if (e.key === "Enter") {
 		e.preventDefault();
-		if (navMode) {
-			const item = visibleRows()[selected];
+		if (nav.navMode) {
+			const item = visibleRows()[nav.selected];
 			if (item) void copyOut(item.id);
 		} else {
 			void saveTyped();

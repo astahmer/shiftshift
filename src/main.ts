@@ -21,6 +21,7 @@ import {
 	isOpen,
 	hide,
 	setStatus,
+	getFrame,
 } from "./palette";
 
 const store = makeLocalStore(defaultDbPath());
@@ -87,6 +88,40 @@ Bun.serve({
 	hostname: "127.0.0.1",
 	async fetch(req) {
 		const url = new URL(req.url);
+		// test hooks for the visual e2e harness (scripts/visual-e2e.ts)
+		if (url.pathname === "/test" && req.method === "POST") {
+			const body = (await req.json()) as {
+				action: string;
+				text?: string;
+				source?: string;
+				message?: string;
+			};
+			switch (body.action) {
+				case "openInput":
+					openInput();
+					return Response.json({ ok: true });
+				case "openFlash":
+					openFlash(body.message ?? "captured ✓");
+					return Response.json({ ok: true });
+				case "hide":
+					hide();
+					return Response.json({ ok: true });
+				case "capture":
+					await Effect.runPromise(
+						service.put({
+							text: body.text ?? "test capture",
+							source: (body.source as "typed") ?? "typed",
+							kind: "note",
+						}),
+					);
+					return Response.json({ ok: true });
+				case "frame": {
+					return Response.json({ ok: true, frame: getFrame() });
+				}
+				default:
+					return Response.json({ ok: false, error: "unknown action" }, { status: 400 });
+			}
+		}
 		if (url.pathname !== "/health") return new Response("not found", { status: 404 });
 		let captures = -1;
 		try {
