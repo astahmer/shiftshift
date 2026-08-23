@@ -214,8 +214,9 @@ erDiagram
 
 ## Implementation status
 
-- [x] Step 1 — Scaffold (`hutch electrobun init --template=ui-launcher`), Warren UI spike passed implicitly: template already exercises textInput/signals/scroll; no webview fallback needed for v0.1 overlay.
-- [x] Step 2 — Capture plumbing (double-Shift toggle, open/hide, Enter/Esc).
-- [x] Step 4 (partial) — Store interface + LocalAdapter + subscribe-driven list refresh.
-- [ ] Step 3 — Selection grabbing works but needs real-world validation of the Accessibility grant flow and clipboard-restore timing.
-- [ ] Step 5–7 — OAuth, AtprotoSpaceAdapter, settings, packaging polish.
+- [x] Step 1–2 — Scaffold + capture plumbing. **UI pivoted from Warren to webview** (Warren's GPU text input lacked paste/IME/native feel and its surface ignored Retina backing scale); overlay is now a transparent system-WebKit BrowserWindow over typed RPC.
+- [x] Step 3 — Selection grab via CGEventPost Cmd+C roundtrip; requires one-time Accessibility grant bound to the stable `shiftshift-codesign` identity (make-codesign-cert.sh).
+- [x] Step 4 — Store interface + LocalAdapter (+ TID ids) + kind filter + dedupe.
+- [x] Step 7 (partial) — settings.json service, Quit menu role, clipboard watch daemon, `/todo` prefix + Tab filter, relative timestamps, CI (ubuntu: prepare → typecheck → unit tests).
+- [ ] Steps 5–6 — AtprotoSpaceAdapter SCAFFOLDED (com.atproto.space.* XRPC, offline outbox, polling subscribe, app-password auth; OAuth/DPoP pending alpha stabilization). Backend switch via settings.json `backend:"atproto"` — not yet validated against a live space PDS.
+- [ ] Realtime: registerNotify-based push replaces polling when the alpha stabilizes.
