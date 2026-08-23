@@ -2,10 +2,12 @@
  * Patch generated Electrobun .app bundles on macOS:
  *  - NSHighResolutionCapable=true — without it macOS runs the window at 1x
  *    and upscales on Retina (everything looks blurry).
+ *  - Sign with a stable identity ('shiftshift-codesign', see
+ *    make-codesign-cert.sh) so TCC grants (Accessibility) survive rebuilds.
  *
  * hutch regenerates Info.plist on every (re)build and exposes no config for
  * extra keys, so run this with --watch alongside `hutch electrobun dev`
- * (`hutch start` does both). Re-codesigns ad-hoc after patching.
+ * (`hutch start` does both). Re-codesigns after patching.
  */
 import { readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +27,24 @@ function findApps(dir: string, depth = 0): string[] {
 		}
 	}
 	return out;
+}
+
+function codesignIdentity(): string {
+	if (process.env.SHIFTSHIFT_SIGN_IDENTITY) {
+		return process.env.SHIFTSHIFT_SIGN_IDENTITY;
+	}
+	const res = Bun.spawnSync([
+		"security",
+		"find-identity",
+		"-v",
+		"-p",
+		"codesigning",
+	]);
+	const line = res.stdout
+		.toString()
+		.split("\n")
+		.find((l) => l.includes('"shiftshift-codesign"'));
+	return line ? "shiftshift-codesign" : "-"; // fall back to ad-hoc
 }
 
 function patchApp(appPath: string): boolean {
@@ -50,7 +70,14 @@ function patchApp(appPath: string): boolean {
 		changed = true;
 		console.log(`[patch-plist] NSHighResolutionCapable=true → ${appPath}`);
 	}
-	Bun.spawnSync(["codesign", "--force", "--deep", "--sign", "-", appPath]);
+	Bun.spawnSync([
+		"codesign",
+		"--force",
+		"--deep",
+		"--sign",
+		codesignIdentity(),
+		appPath,
+	]);
 	return changed;
 }
 

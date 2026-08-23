@@ -1,0 +1,158 @@
+:root {
+	--panel: rgba(24, 24, 36, 0.98);
+	--line: rgba(255, 255, 255, 0.09);
+	--row-selected: rgba(125, 105, 205, 0.22);
+	--text: #e8e8f0;
+	--muted: #9494ae;
+	--faint: #62627a;
+	--accent: #8b7bd8;
+	--good: #9ece6a;
+}
+
+* {
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+html,
+body {
+	background: transparent;
+	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+	color: var(--text);
+	overflow: hidden;
+	user-select: none;
+	cursor: default;
+}
+
+.hidden {
+	display: none !important;
+}
+
+/* --- flash toast --- */
+
+.flash {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 100vh;
+	justify-content: center;
+}
+
+.flash .card {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	padding: 13px 18px;
+	font-size: 14px;
+	box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+}
+
+.flash .dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 4px;
+	background: var(--good);
+}
+
+/* --- palette --- */
+
+.palette {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 13px;
+	padding: 10px;
+	gap: 8px;
+	box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+}
+
+#capture-input {
+	appearance: none;
+	outline: none;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.045);
+	color: var(--text);
+	font-family: inherit;
+	font-size: 17px;
+	font-weight: 400;
+	padding: 13px 14px;
+	caret-color: var(--accent);
+}
+
+#capture-input:focus {
+	border-color: var(--accent);
+}
+
+#capture-input::placeholder {
+	color: var(--faint);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	overflow-y: auto;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 8px 11px;
+	border-radius: 9px;
+	min-height: 40px;
+	justify-content: center;
+}
+
+.row.selected {
+	background: var(--row-selected);
+}
+
+.row .text {
+	font-size: 13px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	user-select: none;
+}
+
+.row .meta {
+	font-size: 10px;
+	color: var(--faint);
+}
+
+.row .keys {
+	float: right;
+	font-size: 10px;
+	color: var(--muted);
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 6px;
+	font-size: 11px;
+	color: var(--faint);
+}
+
+.spacer {
+	flex: 1;
+}
+
+#hint {
+	color: var(--muted);
+}
+
+.empty {
+	padding: 14px 12px;
+	font-size: 13px;
+	color: var(--faint);
+}

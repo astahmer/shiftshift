@@ -11,18 +11,23 @@ export default {
 		cottontail: {
 			entrypoint: "src/main.ts",
 		},
-		// bundleWGPU stays on: Warren UI renders through the GPU surface
+		views: {
+			overlay: {
+				entrypoint: "src/overlay/index.ts",
+			},
+		},
+		copy: {
+			"src/overlay/index.html": "views/overlay/index.html",
+			"src/overlay/index.css": "views/overlay/index.css",
+		},
 		mac: {
 			bundleCEF: false,
-			bundleWGPU: true,
 		},
 		linux: {
 			bundleCEF: false,
-			bundleWGPU: true,
 		},
 		win: {
 			bundleCEF: false,
-			bundleWGPU: true,
 		},
 	},
 } satisfies ElectrobunConfig;

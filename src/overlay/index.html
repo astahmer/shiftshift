@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<link rel="stylesheet" href="index.css" />
+</head>
+<body>
+	<div id="flash" class="flash hidden">
+		<div class="card">
+			<span class="dot"></span>
+			<span id="flash-text"></span>
+		</div>
+	</div>
+
+	<div id="palette" class="palette hidden">
+		<input id="capture-input" type="text" spellcheck="false" autocomplete="off"
+			placeholder="Capture anything…" />
+		<div id="list" class="list"></div>
+		<div class="footer">
+			<span id="status">local · sqlite</span>
+			<span class="spacer"></span>
+			<span id="hint"></span>
+			<span id="count"></span>
+		</div>
+	</div>
+
+	<script type="module" src="index.js"></script>
+</body>
+</html>
