@@ -6,7 +6,13 @@ Double-tap Shift anywhere:
 - text selected → captured instantly
 - nothing selected → Raycast-style input spawns; type/paste, `enter` saves, `esc` dismisses
 
-Data lives in your own atproto space (private, single-member, synced to your PDS) — or plain local SQLite if you don't want an account. The atproto adapter is the next milestone; v0.1 ships the capture core on SQLite.
+Features:
+- **Clipboard watch** — everything you copy is captured automatically (own writes excluded)
+- **`/todo` prefix** — type `/todo buy milk` to file a todo; `Tab` cycles the list filter (all → notes → todos)
+- **Dedupe** — identical captures within a window collapse into one item
+- **Backends** — local SQLite (default) or an atproto space via `settings.json` (`backend: "atproto"` + app password)
+
+Data lives in your own atproto space (private, single-member, synced to your PDS) — or plain local SQLite if you don't want an account.
 
 ## Development
 

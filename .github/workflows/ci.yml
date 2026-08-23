@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v30
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      # regenerate the devkit (gitignored) so tsconfig paths resolve
+      - name: prepare devkit
+        run: nix develop -c hutch electrobun prepare
+      - name: install deps
+        run: nix develop -c hutch install --frozen-lockfile
+      - name: typecheck
+        run: nix develop -c hutch pm exec tsc --noEmit
+      - name: unit tests
+        run: nix develop -c hutch test src

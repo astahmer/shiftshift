@@ -7,6 +7,9 @@
  */
 import { Effect } from "effect";
 import { makeLocalStore, defaultDbPath } from "./store/local";
+import { makeAtprotoStore } from "./store/atproto";
+import { createAppPasswordSession } from "./store/atprotoAuth";
+import type { Store } from "./store/types";
 import { makeCaptureService } from "./capture/service";
 import { startDoubleShift } from "./capture/doubleShift";
 import {
@@ -28,8 +31,27 @@ import {
 	getFrame,
 } from "./palette";
 
-const store = makeLocalStore(defaultDbPath());
 const settings = loadSettings();
+
+async function buildStore(): Promise<Store> {
+	if (settings.backend === "atproto" && settings.atproto?.appPassword) {
+		const a = settings.atproto;
+		console.log(`[shiftshift] connecting to space at ${a.pdsUrl} as ${a.handle}`);
+		const session = await createAppPasswordSession(
+			a.pdsUrl,
+			a.handle,
+			a.appPassword ?? "",
+		);
+		return makeAtprotoStore({
+			serviceUrl: a.pdsUrl,
+			did: a.spaceDid ?? session.did,
+			getToken: () => session.accessJwt,
+		});
+	}
+	return makeLocalStore(defaultDbPath());
+}
+
+const store = await buildStore();
 const service = makeCaptureService(store, {
 	dedupeWindowMs: settings.dedupeWindowMs,
 });
