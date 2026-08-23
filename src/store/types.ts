@@ -29,6 +29,12 @@ export interface CaptureItem {
 	pinned?: boolean;
 	/** Todos only: completed. Copying a todo out marks it done (Copper loop). */
 	done?: boolean;
+	/**
+	 * Manual position override (fractional ranking). When absent, the item
+	 * sorts by its creation time — rank lives on the same numeric scale
+	 * (epoch seconds), so moved items interleave naturally with new ones.
+	 */
+	rank?: number;
 }
 
 export interface NewCapture {
@@ -50,6 +56,7 @@ export interface CapturePatch {
 	kind?: CaptureKind;
 	pinned?: boolean;
 	done?: boolean;
+	rank?: number;
 }
 
 export interface Store {

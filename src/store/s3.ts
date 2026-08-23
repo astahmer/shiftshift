@@ -181,6 +181,7 @@ export function makeS3Store(config: S3Config): Store {
 						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
 						pinned: patch.pinned ?? rec.pinned ?? false,
 						done: patch.done ?? rec.done ?? false,
+						rank: patch.rank ?? rec.rank,
 					};
 					await putObject(`${id}.json`, merged);
 					return { id, ...merged };

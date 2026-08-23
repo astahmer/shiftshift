@@ -53,14 +53,39 @@ Type `/` in the capture input to see suggestions:
 | Command | Effect |
 |---|---|
 | `/todo <text>` | capture as a todo |
-| `/tpl` | list snippet templates → click to copy |
+| `/tpl` | list snippet templates → click to copy (supports `{{date}}`, `{{time}}`, `{{clipboard}}`) |
 | `/settings` | open the settings panel |
 | `/help` | list commands |
 
-Keyboard: `↑↓` browse · `⏎` copy/save · `⌘⌫` delete · `⌘⏎` note↔todo · `⌘Y`
-pin/unpin · `Tab` filter (all→notes→todos) · `esc` dismiss.
+Keyboard: `↑↓` browse · `⏎` copy/save · `⌥↑↓` move row · `⌘⏎` quick-save
+(input) / note↔todo (row) · `⌘Y` pin/unpin · `⌘L` queue mode · `Tab` filter or
+complete commands · `esc` dismiss.
 
-Pinned items (`⌘Y`) sort first and never expire.
+### CLI capture
+
+```sh
+shift "idea from the terminal"
+shift -t "todo from a script"      # capture as todo
+git log -1 --format=%B | shift     # stdin works too
+```
+
+Installed to `~/.local/bin/shift` by `install-app.sh`. Requires the app running.
+
+### Snippet templates
+
+Add to `settings.json`:
+
+```json
+"snippets": [
+  { "name": "standup", "text": "Yesterday: … Today: … Blocks: …" },
+  { "name": "review checklist", "text": "Security ✓  Tests ✓  {{date}}" }
+]
+```
+
+Variables: `{{date}}`, `{{time}}`, `{{clipboard}}` — expanded when copied.
+
+Pinned items (`⌘Y`) sort first and never expire. Reorder rows with `⌥↑/↓` —
+moved items get fractional ranks that interleave naturally with new captures.
 
 ## Sync backends
 

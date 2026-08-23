@@ -40,6 +40,7 @@ const NSID_DEFAULT = "dev.shiftshift.capture";
 interface SpaceRecord {
 	pinned?: boolean;
 	done?: boolean;
+	rank?: number;
 	kind: CaptureKind;
 	text: string;
 	source: string;
@@ -208,12 +209,17 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 					}
 					const rec = raw as Partial<SpaceRecord>;
 					if (!rec) return null;
-					const prev = rec as { pinned?: boolean; done?: boolean };
+					const prev = rec as {
+						pinned?: boolean;
+						done?: boolean;
+						rank?: number;
+					};
 					const merged: Partial<SpaceRecord> = {
 						...rec,
 						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
 						pinned: patch.pinned ?? prev.pinned ?? false,
 						done: patch.done ?? prev.done ?? false,
+						rank: patch.rank ?? prev.rank,
 					};
 					const stored = config.encryptPassphrase
 						? await encryptRecord(merged, config.encryptPassphrase)

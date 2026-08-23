@@ -33,7 +33,7 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 			ON captures (created_at DESC);
 	`);
 	// lightweight migration: pinned column (ignore error if it exists)
-	for (const col of ["pinned", "done"]) {
+	for (const col of ["pinned", "done", "rank"]) {
 		try {
 			db.exec(`ALTER TABLE captures ADD COLUMN ${col} INTEGER DEFAULT 0`);
 		} catch {
@@ -42,13 +42,14 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 	}
 	db.exec("UPDATE captures SET pinned = 0 WHERE pinned IS NULL");
 	db.exec("UPDATE captures SET done = 0 WHERE done IS NULL");
+	db.exec("UPDATE captures SET rank = 0 WHERE rank IS NULL");
 
 	const insert = db.prepare(
 		`INSERT INTO captures (id, kind, text, source, app, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
 	);
 	const COLS =
-		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned, COALESCE(done, 0) AS done";
+		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned, COALESCE(done, 0) AS done, COALESCE(rank, 0) AS rank";
 	const selectAll = db.prepare(
 		`SELECT ${COLS} FROM captures
 		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
@@ -151,6 +152,10 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 					if (patch.done !== undefined) {
 						sets.push("done = ?");
 						vals.push(patch.done ? 1 : 0);
+					}
+					if (patch.rank !== undefined) {
+						sets.push("rank = ?");
+						vals.push(patch.rank);
 					}
 					if (sets.length === 0) return null;
 					db.prepare(`UPDATE captures SET ${sets.join(", ")} WHERE id = ?`).run(

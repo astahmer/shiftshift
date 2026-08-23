@@ -66,6 +66,11 @@ for i in $(seq 1 30); do
 done
 echo "[install] health: ${HEALTH:-UNREACHABLE}"
 
+echo "[install] installing shift CLI → ~/.local/bin/shift"
+mkdir -p "$HOME/.local/bin"
+cp scripts/shift-cli.sh "$HOME/.local/bin/shift"
+chmod +x "$HOME/.local/bin/shift"
+
 # Register as login item so the app is ALWAYS resident — cold start then
 # happens invisibly at login instead of on your first double-shift.
 echo "[install] adding login item (runs at login, hidden)…"

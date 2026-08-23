@@ -62,6 +62,7 @@ window.addEventListener("unhandledrejection", (e) =>
 );
 import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 import { fuzzyScore } from "../lib/fuzzy";
+import { expandTemplate } from "../lib/templateVars";
 
 export interface CaptureItemDTO {
 	id: string;
@@ -124,6 +125,10 @@ type OverlayRPC = {
 			updateCapture: {
 				params: { id: string; patch: { kind?: string; pinned?: boolean } };
 				response: { ok: boolean };
+			};
+			moveCapture: {
+				params: { id: string; direction: "up" | "down" };
+				response: { ok: boolean; moved: boolean };
 			};
 			copyOut: {
 				params: { id: string; pasteBack?: boolean };
@@ -489,7 +494,9 @@ async function showTemplates(): Promise<void> {
 }
 
 async function copySnippet(text: string): Promise<void> {
-	await rpc.request.writeClipboard({ text });
+	const { text: clipboard } = await rpc.request.readClipboard({});
+	const expanded = expandTemplate(text, { clipboard });
+	await rpc.request.writeClipboard({ text: expanded });
 	showFlash("copied ✓");
 }
 
@@ -790,6 +797,20 @@ document.addEventListener("keydown", (e) => {
 		if (!nav.navMode) return;
 		const item = visibleRows()[nav.selected];
 		if (item) void rpc.request.deleteCapture({ id: item.id }).then(refresh);
+		return;
+	}
+	// Alt+Up/Down moves the selected row up/down in the list order
+	if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+		e.preventDefault();
+		if (!nav.navMode) return;
+		const item = visibleRows()[nav.selected];
+		if (!item) return;
+		void rpc.request
+			.moveCapture({
+				id: item.id,
+				direction: e.key === "ArrowUp" ? "up" : "down",
+			})
+			.then(refresh);
 		return;
 	}
 	// Cmd+Enter in the INPUT: quick-save and keep working (no close).

@@ -15,6 +15,7 @@ import {
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
 import type { CaptureItem, CapturePatch } from "./store/types";
+import { computeMoveRank } from "./store/ranking";
 import { pasteBack } from "./capture/pasteBack";
 import {
 	loadSettings,
@@ -44,6 +45,10 @@ type OverlayRPC = {
 			updateCapture: {
 				params: { id: string; patch: CapturePatch };
 				response: { ok: boolean };
+			};
+			moveCapture: {
+				params: { id: string; direction: "up" | "down" };
+				response: { ok: boolean; moved: boolean };
 			};
 			copyOut: {
 				params: { id: string; pasteBack?: boolean };
@@ -196,6 +201,21 @@ export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 						);
 					}
 					return { ok: true };
+				},
+				moveCapture: ({ id, direction }) => {
+					if (!deps) return { ok: false, moved: false };
+					try {
+						const rows = Effect.runSync(deps.list({ limit: 500 }));
+						const idx = rows.findIndex((r) => r.id === id);
+						if (idx === -1) return { ok: true, moved: false };
+						const rank = computeMoveRank(rows, idx, direction);
+						if (rank === null) return { ok: true, moved: false };
+						Effect.runSync(deps.update(id, { rank }));
+						return { ok: true, moved: true };
+					} catch (e) {
+						console.error("[shiftshift] move failed", e);
+						return { ok: false, moved: false };
+					}
 				},
 				copyOut: ({ id, pasteBack: wantPasteBack }) => {
 					if (deps) {
