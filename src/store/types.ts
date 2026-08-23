@@ -37,6 +37,8 @@ export interface NewCapture {
 export interface ListOptions {
 	/** Fuzzy query over item text; empty/undefined returns recent items. */
 	query?: string;
+	/** Restrict to one record kind. */
+	kind?: CaptureKind;
 	limit?: number;
 }
 

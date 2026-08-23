@@ -19,7 +19,7 @@ type OverlayRPC = {
 			writeClipboard: { params: { text: string }; response: { ok: boolean } };
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
-				params: { query: string };
+				params: { query: string; kind?: string };
 				response: { items: CaptureItemDTO[] };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
@@ -77,6 +77,7 @@ const countEl = document.getElementById("count")!;
 let items: CaptureItemDTO[] = [];
 let nav: NavState = { ...INITIAL_NAV };
 let query = "";
+let kindFilter: "" | "note" | "todo" = "";
 let listRequestId = 0;
 
 const MAX_ROWS = 5;
@@ -118,7 +119,10 @@ function syncHeight(): void {
 
 async function refresh(): Promise<void> {
 	const requestId = ++listRequestId;
-	const { items: rows } = await rpc.request.listCaptures({ query: query.trim() });
+	const { items: rows } = await rpc.request.listCaptures({
+		query: query.trim(),
+		...(kindFilter ? { kind: kindFilter } : {}),
+	});
 	if (requestId !== listRequestId) return; // stale response
 	items = rows;
 	nav = { ...nav, selected: Math.min(nav.selected, Math.max(0, rows.length - 1)) };
@@ -131,9 +135,26 @@ function preview(text: string): string {
 	return oneLine.length > 90 ? `${oneLine.slice(0, 87)}…` : oneLine;
 }
 
+function ago(ts: number): string {
+	const s = Math.max(1, Math.floor((Date.now() - ts) / 1000));
+	if (s < 60) return `${s}s`;
+	const m = Math.floor(s / 60);
+	if (m < 60) return `${m}m`;
+	const h = Math.floor(m / 60);
+	if (h < 24) return `${h}h`;
+	return `${Math.floor(h / 24)}d`;
+}
+
+const FILTER_LABELS: Record<string, string> = {
+	"": "",
+	note: "notes",
+	todo: "todos",
+};
+
 function render(): void {
 	const rows = visibleRows();
-	countEl.textContent = `${rows.length} items`;
+	countEl.textContent =
+		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") + `${rows.length} items`;
 	listEl.innerHTML = "";
 	if (rows.length === 0 && !query) {
 		const empty = document.createElement("div");
@@ -151,7 +172,7 @@ function render(): void {
 		const meta = document.createElement("div");
 		meta.className = "meta";
 		meta.textContent =
-			item.source +
+			`${item.source} · ${ago(item.createdAt)}` +
 			(nav.navMode && nav.selected === index ? " · ⏎ copy · ⌘⌫ delete" : "");
 		row.append(text, meta);
 		row.addEventListener("click", () => {
@@ -177,6 +198,14 @@ function showPalette(): void {
 	query = "";
 	nav = { ...INITIAL_NAV };
 	input.focus();
+	void refresh();
+}
+
+/** Tab cycles the kind filter: all → notes → todos → all. */
+function cycleKindFilter(): void {
+	kindFilter = kindFilter === "" ? "note" : kindFilter === "note" ? "todo" : "";
+	render();
+	syncHeight();
 	void refresh();
 }
 
@@ -259,6 +288,11 @@ document.addEventListener("keydown", (e) => {
 		e.preventDefault();
 		nav = moveUp(nav);
 		render();
+		return;
+	}
+	if (e.key === "Tab") {
+		e.preventDefault();
+		cycleKindFilter();
 		return;
 	}
 	if ((e.metaKey || e.ctrlKey) && e.key === "Backspace") {

@@ -14,6 +14,10 @@ import {
 	isAccessibilityGranted,
 	openAccessibilitySettings,
 } from "./capture/grabSelection";
+import { Utils } from "electrobun/main";
+import { ClipboardWatch } from "./capture/clipboardWatch";
+import { loadSettings } from "./settings";
+import { setOnCopyOut } from "./palette";
 import {
 	initPalette,
 	openInput,
@@ -25,9 +29,19 @@ import {
 } from "./palette";
 
 const store = makeLocalStore(defaultDbPath());
-const service = makeCaptureService(store);
+const settings = loadSettings();
+const service = makeCaptureService(store, {
+	dedupeWindowMs: settings.dedupeWindowMs,
+});
 
 initPalette(service);
+
+// Clipboard watch + suppression wiring (our own writes must not re-capture).
+const watch = new ClipboardWatch({
+	service,
+	readClipboard: () => Utils.clipboardReadText(),
+});
+setOnCopyOut(() => watch.suppress());
 
 function statusLine(): string {
 	return isAccessibilityGranted()
@@ -35,6 +49,10 @@ function statusLine(): string {
 		: "local · sqlite · ⚠︎ enable Accessibility for selection capture";
 }
 setStatus(statusLine());
+if (settings.clipboardWatch) {
+	watch.start();
+	console.log("[shiftshift] clipboard watch: on");
+}
 console.log(
 	`[shiftshift] accessibility granted: ${isAccessibilityGranted()}`,
 );
@@ -50,7 +68,9 @@ async function handleDoubleShift(): Promise<void> {
 		hide();
 		return;
 	}
+	watch.suppress();
 	const grab = await Effect.runPromise(grabSelection());
+	watch.suppress(2000); // covers the delayed clipboard restore
 	if (grab.text) {
 		const text = grab.text.trim();
 		if (text.length > 0) {

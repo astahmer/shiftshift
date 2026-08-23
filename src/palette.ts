@@ -23,7 +23,7 @@ type OverlayRPC = {
 			writeClipboard: { params: { text: string }; response: { ok: boolean } };
 			saveCapture: { params: { text: string }; response: { ok: boolean } };
 			listCaptures: {
-				params: { query: string };
+				params: { query: string; kind?: string };
 				response: { items: CaptureItemDTO[] };
 			};
 			deleteCapture: { params: { id: string }; response: { ok: boolean } };
@@ -87,16 +87,31 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 				},
 				saveCapture: ({ text }) => {
 					if (deps) {
+						// "/todo buy milk" prefix routes the capture to the todo kind
+						const isTodo = text.startsWith("/todo ");
+						const clean = isTodo ? text.slice("/todo ".length) : text;
 						void Effect.runPromise(
-							deps.put({ text, source: "typed", kind: "note" }),
+							deps.put({
+								text: clean.trim(),
+								source: "typed",
+								kind: isTodo ? "todo" : "note",
+							}),
 						).catch((e) => console.error("[shiftshift] save failed", e));
 					}
 					return { ok: true };
 				},
-				listCaptures: ({ query }) => {
+				listCaptures: ({ query, kind }) => {
 					if (!deps) return { items: [] };
 					try {
-						const rows = Effect.runSync(deps.list({ query, limit: 100 }));
+						const rows = Effect.runSync(
+							deps.list({
+								query,
+								limit: 100,
+								...(kind === "note" || kind === "todo"
+									? { kind: kind as "note" | "todo" }
+									: {}),
+							}),
+						);
 						return { items: rows.map(toDTO) };
 					} catch (e) {
 						console.error("[shiftshift] list failed", e);
@@ -113,9 +128,11 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 				},
 				copyOut: ({ id }) => {
 					if (deps) {
-						void Effect.runPromise(deps.copyOut(id)).catch((e) =>
-							console.error("[shiftshift] copyOut failed", e),
-						);
+						void Effect.runPromise(deps.copyOut(id))
+							.then(() => onCopyOut?.())
+							.catch((e) =>
+								console.error("[shiftshift] copyOut failed", e),
+							);
 					}
 					return { ok: true };
 				},
@@ -147,6 +164,9 @@ const overlayWindow = new BrowserWindow({
 // this, Cmd+C/V beep and do nothing.
 try {
 	ApplicationMenu.setApplicationMenu([
+		{ type: "normal", label: "shiftshift", submenu: [
+			{ role: "quit" },
+		]},
 		{ type: "normal", label: "Edit", submenu: [
 			{ role: "undo" },
 			{ role: "redo" },
@@ -258,4 +278,11 @@ function setMode(params: {
 
 export function setStatus(status: string): void {
 	currentStatus = status;
+}
+
+let onCopyOut: (() => void) | null = null;
+/** Register a callback fired after we write to the system clipboard
+ * (lets the clipboard watcher skip our own writes). */
+export function setOnCopyOut(fn: () => void): void {
+	onCopyOut = fn;
 }

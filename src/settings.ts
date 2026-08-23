@@ -1,0 +1,51 @@
+/**
+ * Persisted settings (~/.local/share/shiftshift/settings.json).
+ * Plain synchronous module — values are tiny and read at boot.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export interface AtprotoSettings {
+	pdsUrl: string;
+	handle: string;
+	/** Dev-only legacy auth until OAuth lands. Never logged. */
+	appPassword?: string;
+	spaceDid?: string;
+}
+
+export interface Settings {
+	/** Auto-capture anything copied to the system clipboard. */
+	clipboardWatch: boolean;
+	/** Skip saving if identical text was captured this many ms ago. */
+	dedupeWindowMs: number;
+	backend: "local" | "atproto";
+	atproto?: AtprotoSettings;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	clipboardWatch: true,
+	dedupeWindowMs: 60_000,
+	backend: "local",
+};
+
+export function settingsPath(base?: string): string {
+	return join(base ?? join(homedir(), ".local", "share", "shiftshift"), "settings.json");
+}
+
+export function loadSettings(path = settingsPath()): Settings {
+	if (!existsSync(path)) return { ...DEFAULT_SETTINGS };
+	try {
+		const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Settings>;
+		return { ...DEFAULT_SETTINGS, ...parsed };
+	} catch (e) {
+		console.error("[shiftshift] failed to read settings, using defaults:", e);
+		return { ...DEFAULT_SETTINGS };
+	}
+}
+
+export function saveSettings(settings: Settings, path = settingsPath()): void {
+	const dir = join(path, "..");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+}

@@ -39,7 +39,11 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 	);
 	const selectAll = db.prepare(
 		`SELECT id, kind, text, source, app, created_at AS createdAt
-		 FROM captures ORDER BY created_at DESC LIMIT ?`,
+		 FROM captures ORDER BY created_at DESC, id DESC LIMIT ?`,
+	);
+	const selectByKind = db.prepare(
+		`SELECT id, kind, text, source, app, created_at AS createdAt
+		 FROM captures WHERE kind = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
 	);
 
 	const listeners = new Set<() => void>();
@@ -88,7 +92,12 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 		list: (options?: ListOptions) =>
 			Effect.sync(() => {
 				const limit = options?.limit ?? 200;
-				const rows = selectAll.all(limit) as CaptureItem[];
+				let rows: CaptureItem[];
+				if (options?.kind) {
+					rows = selectByKind.all(options.kind, limit) as CaptureItem[];
+				} else {
+					rows = selectAll.all(limit) as CaptureItem[];
+				}
 				const q = options?.query?.trim().toLowerCase();
 				if (!q) return rows;
 				return rows.filter((r) =>
