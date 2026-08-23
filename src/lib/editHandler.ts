@@ -9,6 +9,7 @@ import {
 	applyEditKey,
 	Mod,
 } from "../../.hutch/devkit/api/sdks/main/ui/keymap";
+import { signal } from "../../.hutch/devkit/api/sdks/main/ui/reactive";
 
 export { Mod };
 
@@ -29,26 +30,20 @@ export interface EditHandlerDeps {
 	readClipboard: () => string | null;
 }
 
-export interface EditState {
-	caret: number;
-}
-
 export function createEditHandler(deps: EditHandlerDeps) {
-	let caret = deps.value().length;
+	const [caret, setCaret] = signal(deps.value().length);
 
 	const insertAtCaret = (text: string): void => {
 		const value = deps.value();
-		const result = applyEditKey({ value, caret }, 0, 0, text);
+		const result = applyEditKey({ value, caret: caret() }, 0, 0, text);
 		if (!result.handled) return;
-		caret = result.caret;
+		setCaret(result.caret);
 		if (result.value !== value) deps.onInput(result.value);
 	};
 
 	return {
-		/** Current caret (exposed for assertions/tests). */
-		get caret(): number {
-			return caret;
-		},
+		/** Reactive caret accessor (drives rendering). */
+		caret,
 		handleKey(e: KeyEventLike): boolean {
 			const cmdV =
 				(e.modifiers & Mod.Cmd) !== 0 &&
@@ -61,7 +56,7 @@ export function createEditHandler(deps: EditHandlerDeps) {
 			}
 			const value = deps.value();
 			const result = applyEditKey(
-				{ value, caret },
+				{ value, caret: caret() },
 				e.keyCode,
 				e.modifiers,
 				e.chars,
@@ -71,7 +66,7 @@ export function createEditHandler(deps: EditHandlerDeps) {
 				deps.onSubmit?.(value);
 				return true;
 			}
-			caret = result.caret;
+			setCaret(result.caret);
 			if (result.value !== value) deps.onInput(result.value);
 			return true;
 		},

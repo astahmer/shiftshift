@@ -41,7 +41,7 @@ describe("edit handler", () => {
 		s.handler.handleKey(key(K.h));
 		s.handler.handleKey(key(K.i));
 		expect(s.value).toBe("hi");
-		expect(s.handler.caret).toBe(2);
+		expect(s.handler.caret()).toBe(2);
 	});
 
 	test("paste inserts clipboard content at caret", () => {
@@ -55,7 +55,7 @@ describe("edit handler", () => {
 		s.handler.handleKey(key(123)); // Left arrow → caret between a|b
 		s.handler.handleKey(key(PASTE_KEY, Mod.Cmd));
 		expect(s.value).toBe("a[X]b");
-		expect(s.handler.caret).toBe(4);
+		expect(s.handler.caret()).toBe(4);
 	});
 
 	test("paste also recognized via chars field (non-mac keycodes)", () => {

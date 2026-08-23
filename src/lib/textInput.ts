@@ -6,7 +6,8 @@
  * `createEditHandler` (see editHandler.ts, which carries the tests); this file
  * only wires rendering. Drop when upstream ships native paste.
  */
-import { cleanup, inert, live, signal } from "electrobun/main/ui";
+import { cleanup, live, signal } from "electrobun/main/ui";
+import { liveScope } from "../../.hutch/devkit/api/sdks/main/ui/reactive";
 import { ui, getUiContext, type Reactive } from "electrobun/main/ui";
 import { createEditHandler } from "./editHandler";
 import { Utils } from "electrobun/main";
@@ -84,38 +85,47 @@ export function textInput(props: TextInputProps): number {
 			align: "center",
 		},
 		() => {
-			const value = inert(props.value);
-			const before = value.slice(0, handler.caret);
-			const after = value.slice(handler.caret);
-			if (value.length === 0 && props.placeholder && !focused()) {
-				ui.text(props.placeholder, { size, color: placeholder });
-				return;
-			}
-			ui.text(before || "", { size, color });
-			ui.dynamic({}, () => {
-				// Always reserve the caret slot while focused (toggle alpha, not
-				// node presence) so blinking never shifts the text layout.
-				if (focused()) {
-					ui.box({
-						width: Math.max(1, Math.round(size * 0.55)),
-						height: Math.round(size * 1.35),
-						radius: 1,
-						bg: blinkOn() ? caretColor : "#00000000",
-					});
-				}
+			// Placeholder: empty text node has zero width, so this only occupies
+			// space while the value is empty.
+			ui.text(
+				live(() =>
+					props.value().length === 0 && props.placeholder ? props.placeholder : "",
+				),
+				{ size, color: placeholder },
+			);
+			// Reactive segments: must track props.value(), otherwise external
+			// writes (paste) update state but not the display.
+			ui.text(live(() => props.value().slice(0, handler.caret())), {
+				size,
+				color,
 			});
-			ui.text(after || "", { size, color });
-			if (value.length === 0 && props.placeholder && focused()) {
-				ui.text(props.placeholder, { size, color: placeholder });
-			}
+			ui.box({
+				width: Math.max(1.5, size / 9),
+				height: size + 2,
+				bg: live(() =>
+					focused() && blinkOn() ? caretColor : "#00000000",
+				),
+			});
+			ui.text(live(() => props.value().slice(handler.caret())), {
+				size,
+				color,
+			});
 		},
 	);
 
-	// Caret blink: only while focused so idle inputs stay invalidation-free.
-	const blinkTimer = setInterval(() => {
-		if (focused()) setBlinkOn((b) => !b);
-	}, 530);
-	cleanup(() => clearInterval(blinkTimer));
+	// Blink only while focused; an idle unfocused input never dirties the tree.
+	liveScope(() => {
+		if (!focused()) {
+			setBlinkOn(true);
+			return;
+		}
+		const timer = setInterval(() => setBlinkOn((v) => !v), 530);
+		cleanup(() => clearInterval(timer));
+	});
+
+	if (props.autofocus) {
+		ctx.setFocused(id);
+	}
 
 	return id;
 }
