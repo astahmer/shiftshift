@@ -61,6 +61,8 @@ export interface CaptureItemDTO {
 
 interface SettingsDTO {
 	clipboardWatch: boolean;
+	theme: "dark" | "light";
+	selectionMode: "confirm" | "instant";
 	stayOpenOnCopy: boolean;
 	autoPasteBack: boolean;
 	encryptPassphrase?: string;
@@ -86,10 +88,17 @@ type OverlayRPC = {
 		requests: {
 			readClipboard: { params: {}; response: { text: string } };
 			writeClipboard: { params: { text: string }; response: { ok: boolean } };
-			saveCapture: { params: { text: string }; response: { ok: boolean } };
+			saveCapture: {
+				params: { text: string; kind?: string };
+				response: { ok: boolean };
+			};
 			listCaptures: {
 				params: { query: string; kind?: string; limit?: number };
-				response: { items: CaptureItemDTO[]; exhausted: boolean };
+				response: {
+					items: CaptureItemDTO[];
+					exhausted: boolean;
+					total: number;
+				};
 			};
 			getSettings: { params: {}; response: { settings: SettingsDTO } };
 			saveSettings: {
@@ -132,6 +141,8 @@ type OverlayRPC = {
 					flash?: string;
 					status?: string;
 					a11y?: boolean;
+					text?: string;
+					app?: string;
 				};
 				response: {};
 			};
@@ -159,7 +170,7 @@ const rpc = Electroview.defineRPC<OverlayRPC>({
 				if (params.status !== undefined) setStatus(params.status);
 				if (params.a11y !== undefined) setA11y(params.a11y);
 				if (params.mode === "flash") showFlash(params.flash ?? "");
-				else showPalette();
+				else showPalette(params.text ?? "", params.app);
 			},
 		},
 	},
@@ -175,12 +186,15 @@ const paletteEl = document.getElementById("palette")!;
 const input = document.getElementById("capture-input") as HTMLInputElement;
 const listEl = document.getElementById("list")!;
 const statusEl = document.getElementById("status")!;
+const sourceHintEl = document.getElementById("source-hint")!;
 const countEl = document.getElementById("count")!;
 const a11yEl = document.getElementById("a11y-warning")!;
 const gearBtn = document.getElementById("settings-btn")!;
 const settingsEl = document.getElementById("settings")!;
 const setClipboard = document.getElementById("set-clipboard") as HTMLInputElement;
 const setBackend = document.getElementById("set-backend") as HTMLSelectElement;
+const setTheme = document.getElementById("set-theme") as HTMLSelectElement;
+const setSelection = document.getElementById("set-selection") as HTMLSelectElement;
 const atprotoFields = document.getElementById("atproto-fields")!;
 const s3Fields = document.getElementById("s3-fields")!;
 const setS3Endpoint = document.getElementById("set-s3-endpoint") as HTMLInputElement;
@@ -202,6 +216,7 @@ const PAGE_SIZE = 50;
 let loaded = PAGE_SIZE; // how many the store has been asked for
 let allLoaded = false;
 let items: CaptureItemDTO[] = [];
+let totalCount = 0;
 let nav: NavState = { ...INITIAL_NAV };
 let query = "";
 let kindFilter: "" | "note" | "todo" = "";
@@ -258,7 +273,8 @@ async function refresh(): Promise<void> {
 		...(kindFilter ? { kind: kindFilter } : {}),
 	});
 	if (requestId !== listRequestId) return; // stale response
-	allLoaded = res.items.length < loaded;
+	allLoaded = res.exhausted;
+	totalCount = res.total;
 	items = res.items;
 	nav = {
 		...nav,
@@ -319,7 +335,9 @@ function render(): void {
 	countEl.textContent =
 		(queueMode ? "[queue] " : "") +
 		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") +
-		`${rows.length} items`;
+		(query.trim() || rows.length < totalCount
+			? `${rows.length} of ${totalCount}`
+			: `${rows.length} items`);
 	listEl.innerHTML = "";
 	if (rows.length === 0 && !query) {
 		const empty = document.createElement("div");
@@ -388,15 +406,27 @@ function setStatus(status: string): void {
 	statusEl.textContent = status;
 }
 
-function showPalette(): void {
+function showPalette(initialText = "", sourceApp?: string): void {
 	settingsEl.classList.add("hidden");
 	flashEl.classList.add("hidden");
 	paletteEl.classList.remove("hidden");
-	input.value = "";
-	query = "";
+	input.value = initialText;
+	query = initialText;
+	setSourceHint(sourceApp ? `from ${sourceApp} — ⏎ to save` : "");
 	nav = { ...INITIAL_NAV };
 	input.focus();
+	render();
+	syncHeight();
 	void refresh();
+}
+
+function setSelectionAtEnd(el: HTMLInputElement): void {
+	el.setSelectionRange(el.value.length, el.value.length);
+}
+
+function setSourceHint(text: string): void {
+	sourceHintEl.textContent = text;
+	sourceHintEl.classList.toggle("hidden", !text);
 }
 
 a11yEl.addEventListener("click", () => {
@@ -479,6 +509,9 @@ function renderCommands(
 
 async function openSettings(): Promise<void> {
 	const { settings } = await rpc.request.getSettings({});
+	document.documentElement.dataset.theme = settings.theme;
+	setTheme.value = settings.theme;
+	setSelection.value = settings.selectionMode;
 	setClipboard.checked = settings.clipboardWatch;
 	setBackend.value = settings.backend;
 	setPds.value = settings.atproto?.pdsUrl ?? "";
@@ -491,10 +524,9 @@ async function openSettings(): Promise<void> {
 	setPassphrase.classList.toggle("hidden", !setEncrypt.checked);
 	queueMode = setStayOpen.checked;
 	render();
-	setTimeout(() => {
-		const h = Math.ceil(settingsEl.getBoundingClientRect().height);
-		if (h > 80) void rpc.request.resize({ height: h });
-	}, 60);
+	// fixed height: content is a known set of controls; measuring proved
+	// flaky depending on which trigger opened the panel
+	void rpc.request.resize({ height: 460 });
 	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
 	setS3Endpoint.value = settings.s3?.endpoint ?? "";
 	setS3Bucket.value = settings.s3?.bucket ?? "";
@@ -521,6 +553,8 @@ document.getElementById("set-save")!.addEventListener("click", async () => {
 	const backend = setBackend.value as SettingsDTO["backend"];
 	await rpc.request.saveSettings({
 		settings: {
+			theme: setTheme.value as "dark" | "light",
+			selectionMode: setSelection.value as "confirm" | "instant",
 			clipboardWatch: setClipboard.checked,
 			stayOpenOnCopy: setStayOpen.checked,
 			autoPasteBack: setPasteBack.checked,
@@ -721,6 +755,18 @@ document.addEventListener("keydown", (e) => {
 	}
 	if (e.key === "Tab") {
 		e.preventDefault();
+		if (query.startsWith("/")) {
+			// complete the first matching suggestion
+			const q = query.toLowerCase();
+			const match = COMMANDS.find((c) => c.cmd.startsWith(q));
+			if (match) {
+				input.value = match.cmd.trim();
+				query = input.value;
+				setSelectionAtEnd(input);
+				render();
+			}
+			return;
+		}
 		cycleKindFilter();
 		return;
 	}
@@ -731,17 +777,35 @@ document.addEventListener("keydown", (e) => {
 		if (item) void rpc.request.deleteCapture({ id: item.id }).then(refresh);
 		return;
 	}
+	// Cmd+Enter in the INPUT: quick-save and keep working (no close).
+	// Cmd+Enter on a selected ROW: toggle note↔todo.
 	if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
 		e.preventDefault();
-		if (!nav.navMode) return;
-		const item = visibleRows()[nav.selected];
-		if (item) {
+		if (document.activeElement === input) {
+			const text = input.value.trim();
+			if (!text || text.startsWith("/")) return;
+			const isTodo = text.startsWith("/todo ");
+			const clean = isTodo ? text.slice("/todo ".length).trim() : text;
 			void rpc.request
-				.updateCapture({
-					id: item.id,
-					patch: { kind: item.kind === "todo" ? "note" : "todo" },
-				})
-				.then(refresh);
+				.saveCapture({ text: clean, kind: isTodo ? "todo" : "note" })
+				.then(() => {
+					input.value = "";
+					query = "";
+					nav = { ...INITIAL_NAV };
+					render();
+					syncHeight();
+					void refresh();
+				});
+		} else if (nav.navMode) {
+			const item = visibleRows()[nav.selected];
+			if (item) {
+				void rpc.request
+					.updateCapture({
+						id: item.id,
+						patch: { kind: item.kind === "todo" ? "note" : "todo" },
+					})
+					.then(refresh);
+			}
 		}
 		return;
 	}

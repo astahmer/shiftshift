@@ -32,7 +32,10 @@ type OverlayRPC = {
 				params: { settings: Settings };
 				response: { ok: boolean };
 			};
-			saveCapture: { params: { text: string }; response: { ok: boolean } };
+			saveCapture: {
+				params: { text: string; kind?: string };
+				response: { ok: boolean };
+			};
 			listCaptures: {
 				params: { query: string; kind?: string; limit?: number };
 				response: { items: CaptureItemDTO[]; exhausted: boolean };
@@ -57,6 +60,8 @@ type OverlayRPC = {
 					flash?: string;
 					status?: string;
 					a11y?: boolean;
+					text?: string;
+					app?: string;
 				};
 				response: {};
 			};
@@ -77,6 +82,8 @@ type OverlayRPC = {
 					flash?: string;
 					status?: string;
 					a11y?: boolean;
+					text?: string;
+					app?: string;
 				};
 				response: {};
 			};
@@ -148,7 +155,7 @@ export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 					return { ok: true };
 				},
 				listCaptures: ({ query, kind, limit }) => {
-					if (!deps) return { items: [], exhausted: true };
+					if (!deps) return { items: [], exhausted: true, total: 0 };
 					try {
 						const cap = Math.min(limit ?? 50, 500);
 						const rows = Effect.runSync(
@@ -161,9 +168,13 @@ export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 							}),
 						);
 						const exhausted = rows.length <= cap;
+						const total = Effect.runSync(
+							deps.total(kind as "note" | "todo" | undefined),
+						);
 						return {
 							items: rows.slice(0, cap).map(toDTO),
 							exhausted,
+							total,
 						};
 					} catch (e) {
 						console.error("[shiftshift] list failed", e);
@@ -310,11 +321,15 @@ export function initPalette(service: CaptureServiceApi): void {
 }
 
 /** Open the input palette centered and focused. */
-export function openInput(): void {
+export function openInput(
+	initial: { text: string; app?: string | null } = { text: "" },
+): void {
 	setMode({
 		mode: "input",
 		status: currentStatus,
 		a11y: isA11yGranted(),
+		text: initial.text,
+		app: initial.app ?? undefined,
 	});
 	visible = true;
 	applyHeight(104);
@@ -363,6 +378,8 @@ function setMode(params: {
 	flash?: string;
 	status?: string;
 	a11y?: boolean;
+	text?: string;
+	app?: string;
 }): void {
 	overlayRpc.send("setMode", { params, response: {} });
 }

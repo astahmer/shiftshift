@@ -57,6 +57,8 @@ export interface Store {
 		id: string,
 		patch: CapturePatch,
 	): Effect.Effect<CaptureItem | null, Error>;
+	/** Total item count, optionally filtered by kind (for "X of Y" UI). */
+	total(kind?: CaptureKind): Effect.Effect<number, Error>;
 	put(input: NewCapture): Effect.Effect<CaptureItem, Error>;
 	get(id: string): Effect.Effect<CaptureItem | null, Error>;
 	list(options?: ListOptions): Effect.Effect<CaptureItem[], Error>;

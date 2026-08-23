@@ -17,6 +17,14 @@ export interface AtprotoSettings {
 export interface Settings {
 	/** Auto-capture anything copied to the system clipboard. */
 	clipboardWatch: boolean;
+	/**
+	 * Selection capture behavior:
+	 *  - "confirm" (default): grabbed text lands in the input; Enter saves.
+	 *  - "instant": saved immediately with a toast.
+	 */
+	selectionMode: "confirm" | "instant";
+	/** UI theme. */
+	theme: "dark" | "light";
 	/** Copy-out leaves the overlay open for queue processing (Cmd+L). */
 	stayOpenOnCopy: boolean;
 	/** Simulate Cmd+V into the previous app after copy-out. */
@@ -39,6 +47,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
 	clipboardWatch: true,
+	selectionMode: "confirm",
+	theme: "dark",
 	stayOpenOnCopy: false,
 	autoPasteBack: false,
 	backend: "local",

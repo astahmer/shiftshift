@@ -7,6 +7,7 @@
 import { Effect } from "effect";
 import type {
 	CaptureItem,
+	CaptureKind,
 	CapturePatch,
 	ListOptions,
 	NewCapture,
@@ -24,6 +25,7 @@ export class CaptureError extends Error {
 export interface CaptureServiceApi {
 	put(input: NewCapture): Effect.Effect<CaptureItem, CaptureError>;
 	list(options?: ListOptions): Effect.Effect<CaptureItem[], CaptureError>;
+	total(kind?: CaptureKind): Effect.Effect<number, CaptureError>;
 	update(
 		id: string,
 		patch: CapturePatch,
@@ -56,6 +58,10 @@ export function makeCaptureService(
 		list: (options) =>
 			store
 				.list(options)
+				.pipe(Effect.mapError((e) => new CaptureError(e.message))),
+		total: (kind) =>
+			store
+				.total(kind)
 				.pipe(Effect.mapError((e) => new CaptureError(e.message))),
 		remove: (id) =>
 			store

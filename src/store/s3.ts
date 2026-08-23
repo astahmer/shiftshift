@@ -146,6 +146,30 @@ export function makeS3Store(config: S3Config): Store {
 				},
 				catch: (cause) => new S3Error(String(cause)),
 			}),
+		total: (kind) =>
+			Effect.tryPromise({
+				try: async () => {
+					const u = new URL(url(""));
+					u.searchParams.set("list-type", "2");
+					u.searchParams.set("max-keys", "1000");
+					const res = await doFetch(u.toString(), { method: "GET" });
+					if (!res.ok) throw new S3Error(`list: ${res.status}`);
+					const xml = await res.text();
+					const ids = [
+						...xml.matchAll(/<Key>[^<]*?([A-Za-z0-9-]+\.json)<\/Key>/g),
+					].map((m) => m[1]!.replace(/\.json$/, ""));
+					if (!kind) return ids.length;
+					let n = 0;
+					for (const id of ids) {
+						const raw = await getObject<unknown>(`${id}.json`);
+						if (raw === null) continue;
+						const rec = await maybeDecrypt(raw);
+						if (rec && rec.kind === kind) n++;
+					}
+					return n;
+				},
+				catch: (cause) => new S3Error(String(cause)),
+			}),
 		update: (id, patch) =>
 			Effect.tryPromise({
 				try: async () => {

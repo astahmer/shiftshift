@@ -205,6 +205,11 @@ async function handleDoubleShift(): Promise<void> {
 	if (grab.text) {
 		const text = grab.text.trim();
 		if (text.length > 0) {
+			if (settings.selectionMode === "confirm") {
+				// Land the grab in the input; Enter confirms.
+				openInput({ text, app: app?.name ?? null });
+				return;
+			}
 			await Effect.runPromise(
 				service.put({
 					text,

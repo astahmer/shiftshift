@@ -166,6 +166,31 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 				},
 				catch: (cause) => new AtprotoError(String(cause)),
 			}),
+		total: (kind) =>
+			Effect.tryPromise({
+				try: async () => {
+					const res = await call<{
+						records?: Array<{ rkey: string; value: unknown }>;
+					}>("com.atproto.space.listRecords", undefined, "GET", {
+						repo: config.did,
+						collection: nsid,
+						limit: "100",
+					});
+					let items = (res.records ?? []).length;
+					if (kind) {
+						items = 0;
+						for (const r of res.records ?? []) {
+							let v = r.value;
+							if (isEnvelope(v) && config.encryptPassphrase) {
+								v = await decryptRecord(v, config.encryptPassphrase);
+							}
+							if ((v as { kind?: string }).kind === kind) items++;
+						}
+					}
+					return items;
+				},
+				catch: (cause) => new AtprotoError(String(cause)),
+			}),
 		update: (id, patch) =>
 			Effect.tryPromise({
 				try: async () => {

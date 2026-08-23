@@ -53,6 +53,16 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 		`SELECT ${COLS} FROM captures
 		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
 	);
+	const countAll = db.prepare("SELECT COUNT(*) AS c FROM captures");
+	const countByKind = db.prepare("SELECT COUNT(*) AS c FROM captures WHERE kind = ?");
+
+	const totalItems = (kind?: string): number => {
+		const row = kind
+			? (countByKind.get(kind) as { c: number })
+			: (countAll.get() as { c: number });
+		return row.c;
+	};
+
 	const selectByKind = db.prepare(
 		`SELECT ${COLS} FROM captures WHERE kind = ?
 		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
@@ -123,6 +133,8 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 				},
 				catch: (cause) => new Error(`store remove failed: ${String(cause)}`),
 			}),
+		total: (kind) =>
+			Effect.sync(() => totalItems(kind)),
 		update: (id, patch) =>
 			Effect.try({
 				try: () => {
