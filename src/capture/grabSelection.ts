@@ -106,7 +106,11 @@ export interface GrabResult {
  */
 export function grabSelection(): Effect.Effect<GrabResult, never> {
 	return Effect.promise(async () => {
-		if (!loadLibs() || !isAccessibilityGranted()) {
+		const granted = loadLibs() ? isAccessibilityGranted() : false;
+		if (!granted) {
+			console.log(
+				"[shiftshift] grab skipped: accessibility not granted to this process",
+			);
 			return { text: null, granted: false };
 		}
 		const before = Utils.clipboardReadText();
@@ -124,6 +128,12 @@ export function grabSelection(): Effect.Effect<GrabResult, never> {
 			}, RESTORE_DELAY_MS);
 			return { text: after, granted: true };
 		}
+		console.log(
+			`[shiftshift] grab failed despite permission — clipboard unchanged ` +
+				`(before len=${before?.length ?? -1}, after len=${after?.length ?? -1}). ` +
+				`Either no selection in frontmost app, or CGEventPost was blocked ` +
+				`(re-grant Accessibility for the CURRENT build).`,
+			);
 		return { text: null, granted: true };
 	});
 }

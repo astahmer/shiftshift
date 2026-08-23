@@ -5,7 +5,12 @@
  * Replaces the earlier Warren UI implementation — WebKit gives native-grade
  * text editing and crisp HiDPI rendering.
  */
-import { BrowserView, BrowserWindow } from "electrobun/main";
+import {
+	BrowserView,
+	BrowserWindow,
+	Screen,
+	ApplicationMenu,
+} from "electrobun/main";
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
 import type { CaptureItem } from "./store/types";
@@ -127,10 +132,55 @@ export const overlayWindow = new BrowserWindow({
 	frame: { x: 0, y: 0, width: FULL_W, height: 104 },
 });
 
+// Wire the standard Edit menu roles: WKWebView performs copy/paste/undo
+// through NSResponder selectors, which need a menu to be reachable. Without
+// this, Cmd+C/V beep and do nothing.
+try {
+	ApplicationMenu.setApplicationMenu([
+		{ type: "normal", label: "Edit", submenu: [
+			{ role: "undo" },
+			{ role: "redo" },
+			{ type: "separator" },
+			{ role: "cut" },
+			{ role: "copy" },
+			{ role: "paste" },
+			{ role: "pasteAndMatchStyle" },
+			{ role: "selectAll" },
+		]},
+	]);
+} catch (e) {
+	console.error("[shiftshift] setApplicationMenu failed", e);
+}
+
 // Clicking anywhere outside the overlay dismisses it.
 overlayWindow.on("blur", () => {
 	if (visible) hide();
 });
+
+// Float above every virtual desktop so invoking never switches spaces.
+try {
+	overlayWindow.setVisibleOnAllWorkspaces(true);
+} catch (e) {
+	console.error("[shiftshift] setVisibleOnAllWorkspaces failed", e);
+}
+
+/** Center the window on the display the cursor is currently on. */
+function positionOnCursorDisplay(width: number, height: number): void {
+	const cursor = Screen.getCursorScreenPoint();
+	const displays = Screen.getAllDisplays();
+	const display =
+		displays.find(
+			(d) =>
+				cursor.x >= d.bounds.x &&
+				cursor.x < d.bounds.x + d.bounds.width &&
+				cursor.y >= d.bounds.y &&
+				cursor.y < d.bounds.y + d.bounds.height,
+		) ?? Screen.getPrimaryDisplay();
+	const b = display.bounds;
+	const x = Math.round(b.x + (b.width - width) / 2);
+	const y = Math.round(b.y + Math.max(120, (b.height - height) / 3));
+	overlayWindow.setPosition(x, y);
+}
 
 function applyHeight(h: number): void {
 	if (!Number.isFinite(h) || h < 80 || h > 600) return;
@@ -153,6 +203,7 @@ export function openInput(): void {
 	setMode({ mode: "input", status: currentStatus });
 	visible = true;
 	applyHeight(104);
+	positionOnCursorDisplay(FULL_W, lastHeight || 104);
 	overlayWindow.show();
 	overlayWindow.activate();
 }
@@ -163,6 +214,7 @@ export function openFlash(message: string): void {
 	visible = true;
 	lastFlash = message;
 	applyHeight(64);
+	positionOnCursorDisplay(FULL_W, 64);
 	overlayWindow.showInactive();
 	if (flashTimer) clearTimeout(flashTimer);
 	flashTimer = setTimeout(() => {

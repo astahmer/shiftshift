@@ -77,9 +77,10 @@ let navMode = false;
 let query = "";
 let listRequestId = 0;
 
-const ROW_H = 42;
-const CHROME_H = 104;
 const MAX_ROWS = 5;
+// vertical gaps + padding from index.css (palette pad 10*2, border 1*2, gap 8*2)
+const CHROME_FIXED = 22;
+const GAP = 8;
 
 function visibleRows(): CaptureItemDTO[] {
 	const q = query.trim().toLowerCase();
@@ -89,9 +90,28 @@ function visibleRows(): CaptureItemDTO[] {
 		.slice(0, 32);
 }
 
+/** Measure the actual rendered list height for up to MAX_ROWS rows. */
+function measureListHeight(): number {
+	const kids = Array.from(listEl.children) as HTMLElement[];
+	if (kids.length === 0) return 0;
+	const cap = Math.min(kids.length, MAX_ROWS);
+	let h = 0;
+	for (let i = 0; i < cap; i++) h += kids[i]!.offsetHeight + (i > 0 ? 2 : 0);
+	return h;
+}
+
+/** Ask main to size the window to the palette's natural content height. */
 function syncHeight(): void {
-	const rows = Math.min(visibleRows().length, MAX_ROWS);
-	void rpc.request.resize({ height: CHROME_H + rows * ROW_H });
+	const footerH =
+		document.querySelector<HTMLElement>(".footer")?.offsetHeight ?? 24;
+	const h =
+		CHROME_FIXED +
+		input.offsetHeight +
+		GAP +
+		measureListHeight() +
+		GAP +
+		footerH;
+	void rpc.request.resize({ height: Math.ceil(h) });
 }
 
 async function refresh(): Promise<void> {
