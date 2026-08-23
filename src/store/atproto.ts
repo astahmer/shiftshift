@@ -46,8 +46,10 @@ export class AtprotoError extends Error {}
 
 export function makeAtprotoStore(config: AtprotoConfig): Store {
 	const nsid = config.nsid ?? NSID_DEFAULT;
-	const doFetch: (input: string, init?: RequestInit) => Promise<Response> =
-		config.fetchImpl ?? (((input, init) => globalThis.fetch(input, init)) as (input: string, init?: RequestInit) => Promise<Response>);
+	const doFetch =
+		config.fetchImpl ??
+		((input: string, init?: RequestInit) =>
+			globalThis.fetch(input, init));
 
 	async function call<T>(
 		method: string,
@@ -101,7 +103,7 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 
 	let outbox: Array<{ rkey: string; record: SpaceRecord }> = [];
 
-	return {
+	const store: Store = {
 		put: (input) =>
 			Effect.tryPromise({
 				try: async () => {
@@ -171,10 +173,24 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 				catch: (cause) => new AtprotoError(String(cause)),
 			}),
 		subscribe: (cb) => {
-			// Realtime arrives via com.atproto.space.registerNotify in a later
-			// milestone; until then callers can poll via list().
-			void cb;
-			return () => {};
+			// v0.2: periodic sweep until com.atproto.space.registerNotify lands
+			// in the alpha. Polls listRecords and notifies on any change to
+			// the visible item set.
+			let lastKey = "";
+			const timer = setInterval(() => {
+				void Effect.runPromise(store.list({ limit: 100 }))
+					.then((items) => {
+						const key = items.map((i) => `${i.id}:${i.text}`).join("|");
+						if (key !== lastKey) {
+							const first = lastKey === "";
+							lastKey = key;
+							if (!first) cb();
+						}
+					})
+					.catch(() => {});
+			}, 5000);
+			return () => clearInterval(timer);
 		},
 	};
+	return store;
 }
