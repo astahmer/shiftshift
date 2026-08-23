@@ -11,6 +11,7 @@
  * Offline writes queue in memory and drain on the next successful request.
  */
 import { Effect } from "effect";
+import { decryptRecord, encryptRecord, isEnvelope } from "./crypto";
 import type {
 	CaptureItem,
 	CaptureKind,
@@ -30,12 +31,15 @@ export interface AtprotoConfig {
 	getToken: () => string | undefined;
 	/** Injectable transport for tests; defaults to global fetch. */
 	fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+	/** When set, record bodies are stored as AES-GCM envelopes. */
+	encryptPassphrase?: string;
 }
 
 const NSID_DEFAULT = "dev.shiftshift.capture";
 
 interface SpaceRecord {
 	pinned?: boolean;
+	done?: boolean;
 	kind: CaptureKind;
 	text: string;
 	source: string;
@@ -166,21 +170,32 @@ export function makeAtprotoStore(config: AtprotoConfig): Store {
 			Effect.tryPromise({
 				try: async () => {
 					const res = await call<{
-						value?: Partial<SpaceRecord>;
+						value?: unknown;
 					}>("com.atproto.space.getRecord", undefined, "GET", {
 						repo: config.did,
 						collection: nsid,
 						rkey: id,
 					});
 					if (!res.value) return null;
+					let raw = res.value;
+					if (isEnvelope(raw) && config.encryptPassphrase) {
+						raw = await decryptRecord(raw, config.encryptPassphrase);
+					}
+					const rec = raw as Partial<SpaceRecord>;
+					if (!rec) return null;
+					const prev = rec as { pinned?: boolean; done?: boolean };
 					const merged: Partial<SpaceRecord> = {
-						...res.value,
+						...rec,
 						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
-						pinned: patch.pinned ?? (res.value as { pinned?: boolean }).pinned ?? false,
+						pinned: patch.pinned ?? prev.pinned ?? false,
+						done: patch.done ?? prev.done ?? false,
 					};
+					const stored = config.encryptPassphrase
+						? await encryptRecord(merged, config.encryptPassphrase)
+						: merged;
 					await call(
 						"com.atproto.space.putRecord",
-						{ repo: config.did, collection: nsid, rkey: id, record: merged },
+						{ repo: config.did, collection: nsid, rkey: id, record: stored },
 						"POST",
 					);
 					return itemFromRecord(id, merged);

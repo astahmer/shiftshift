@@ -17,6 +17,12 @@ export interface AtprotoSettings {
 export interface Settings {
 	/** Auto-capture anything copied to the system clipboard. */
 	clipboardWatch: boolean;
+	/** Copy-out leaves the overlay open for queue processing (Cmd+L). */
+	stayOpenOnCopy: boolean;
+	/** Simulate Cmd+V into the previous app after copy-out. */
+	autoPasteBack: boolean;
+	/** Encrypt remote (atproto/s3) record bodies with this passphrase. */
+	encryptPassphrase?: string;
 	backend: "local" | "atproto" | "s3";
 	/** Reusable text templates, shown by /tpl and copied on selection. */
 	snippets?: Array<{ name: string; text: string }>;
@@ -33,6 +39,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
 	clipboardWatch: true,
+	stayOpenOnCopy: false,
+	autoPasteBack: false,
 	backend: "local",
 };
 

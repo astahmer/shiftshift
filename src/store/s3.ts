@@ -9,6 +9,7 @@
  */
 import { AwsClient } from "aws4fetch";
 import { Effect } from "effect";
+import { decryptRecord, encryptRecord, isEnvelope } from "./crypto";
 import type {
 	CaptureItem,
 	CaptureKind,
@@ -24,7 +25,8 @@ export interface S3Config {
 	accessKeyId: string;
 	secretAccessKey: string;
 	prefix?: string; // defaults to "shiftshift/"
-	getToken?: never;
+	/** When set, record bodies are stored as AES-GCM envelopes. */
+	encryptPassphrase?: string;
 	fetchImpl?: typeof globalThis.fetch;
 }
 
@@ -50,6 +52,24 @@ export function makeS3Store(config: S3Config): Store {
 
 	function url(key: string): string {
 		return `${base}/${config.bucket}/${prefix}${key}`;
+	}
+
+	async function maybeEncrypt(rec: S3Record): Promise<unknown> {
+		return config.encryptPassphrase
+			? encryptRecord(rec, config.encryptPassphrase)
+			: rec;
+	}
+
+	async function maybeDecrypt(value: unknown): Promise<S3Record | null> {
+		if (isEnvelope(value)) {
+			if (!config.encryptPassphrase) return null; // can't decrypt → skip
+			try {
+				return await decryptRecord<S3Record>(value, config.encryptPassphrase);
+			} catch {
+				return null;
+			}
+		}
+		return value as S3Record;
 	}
 
 	async function putObject(key: string, body: unknown): Promise<void> {
@@ -82,7 +102,7 @@ export function makeS3Store(config: S3Config): Store {
 						app: input.app ?? null,
 						createdAt: Date.now(),
 					};
-					await putObject(`${id}.json`, record);
+					await putObject(`${id}.json`, await maybeEncrypt(record));
 					return { id, ...record } satisfies CaptureItem;
 				},
 				catch: (cause) => new S3Error(String(cause)),
@@ -90,7 +110,9 @@ export function makeS3Store(config: S3Config): Store {
 		get: (id) =>
 			Effect.tryPromise({
 				try: async () => {
-					const rec = await getObject<S3Record>(`${id}.json`);
+					const raw = await getObject<unknown>(`${id}.json`);
+					if (raw === null) return null;
+					const rec = await maybeDecrypt(raw);
 					return rec ? { id, ...rec } : null;
 				},
 				catch: (cause) => new S3Error(String(cause)),
@@ -109,7 +131,9 @@ export function makeS3Store(config: S3Config): Store {
 					);
 					let items: CaptureItem[] = [];
 					for (const id of ids) {
-						const rec = await getObject<S3Record>(`${id}.json`);
+						const raw = await getObject<unknown>(`${id}.json`);
+						if (raw === null) continue;
+						const rec = await maybeDecrypt(raw);
 						if (rec) items.push({ id, ...rec });
 					}
 					if (options?.kind) {
@@ -125,12 +149,14 @@ export function makeS3Store(config: S3Config): Store {
 		update: (id, patch) =>
 			Effect.tryPromise({
 				try: async () => {
-					const rec = await getObject<S3Record>(`${id}.json`);
-					if (!rec) return null;
+					const raw = await getObject<unknown>(`${id}.json`);
+					if (raw === null) return null;
+					const rec = (await maybeDecrypt(raw)) ?? ({} as S3Record);
 					const merged: S3Record = {
 						...rec,
 						...(patch.kind !== undefined ? { kind: patch.kind } : {}),
 						pinned: patch.pinned ?? rec.pinned ?? false,
+						done: patch.done ?? rec.done ?? false,
 					};
 					await putObject(`${id}.json`, merged);
 					return { id, ...merged };

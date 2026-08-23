@@ -253,3 +253,40 @@ body {
 #settings-btn:hover {
 	color: var(--text);
 }
+
+/* --- row hover actions --- */
+
+.row {
+	position: relative;
+	padding-right: 96px;
+}
+
+.row-actions {
+	position: absolute;
+	right: 8px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: none;
+	gap: 4px;
+}
+
+.row:hover .row-actions,
+.row.selected .row-actions {
+	display: flex;
+}
+
+.row-btn {
+	background: rgba(255, 255, 255, 0.07);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	color: var(--muted);
+	font-family: inherit;
+	font-size: 10px;
+	padding: 3px 6px;
+	cursor: pointer;
+}
+
+.row-btn:hover {
+	color: var(--text);
+	background: rgba(255, 255, 255, 0.14);
+}

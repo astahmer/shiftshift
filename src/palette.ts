@@ -15,6 +15,7 @@ import {
 import { Effect } from "effect";
 import type { CaptureServiceApi } from "./capture/service";
 import type { CaptureItem, CapturePatch } from "./store/types";
+import { pasteBack } from "./capture/pasteBack";
 import {
 	loadSettings,
 	saveSettings,
@@ -41,7 +42,10 @@ type OverlayRPC = {
 				params: { id: string; patch: CapturePatch };
 				response: { ok: boolean };
 			};
-			copyOut: { params: { id: string }; response: { ok: boolean } };
+			copyOut: {
+				params: { id: string; pasteBack?: boolean };
+				response: { ok: boolean };
+			};
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
@@ -172,10 +176,16 @@ const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 					}
 					return { ok: true };
 				},
-				copyOut: ({ id }) => {
+				copyOut: ({ id, pasteBack: wantPasteBack }) => {
 					if (deps) {
 						void Effect.runPromise(deps.copyOut(id))
 							.then(() => onCopyOut?.())
+							.then(async () => {
+								if (wantPasteBack) {
+									hide();
+									await pasteBack();
+								}
+							})
 							.catch((e) =>
 								console.error("[shiftshift] copyOut failed", e),
 							);

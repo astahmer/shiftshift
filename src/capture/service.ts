@@ -76,6 +76,15 @@ export function makeCaptureService(
 				Effect.tap((item) =>
 					Effect.sync(() => writeClipboard(item.text)),
 				),
+				// Copper loop: copying a todo out marks it done
+				Effect.tap((item) =>
+					item.kind === "todo" && !item.done
+						? store
+								.update(id, { done: true })
+								.pipe(Effect.as(item))
+								.pipe(Effect.mapError((e) => new CaptureError(e.message)))
+						: Effect.succeed(item),
+				),
 			),
 		subscribe: (cb) => store.subscribe(cb),
 	};

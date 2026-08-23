@@ -10,6 +10,7 @@ export interface CaptureItemDTO {
 	id: string;
 	text: string;
 	kind?: string;
+	done?: boolean;
 	source: string;
 	app: string | null;
 	createdAt: number;
@@ -18,6 +19,9 @@ export interface CaptureItemDTO {
 
 interface SettingsDTO {
 	clipboardWatch: boolean;
+	stayOpenOnCopy: boolean;
+	autoPasteBack: boolean;
+	encryptPassphrase?: string;
 	backend: "local" | "atproto" | "s3";
 	snippets?: Array<{ name: string; text: string }>;
 	atproto?: {
@@ -55,7 +59,10 @@ type OverlayRPC = {
 				params: { id: string; patch: { kind?: string; pinned?: boolean } };
 				response: { ok: boolean };
 			};
-			copyOut: { params: { id: string }; response: { ok: boolean } };
+			copyOut: {
+				params: { id: string; pasteBack?: boolean };
+				response: { ok: boolean };
+			};
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
@@ -125,6 +132,10 @@ const setS3Secret = document.getElementById("set-s3-secret") as HTMLInputElement
 const setPds = document.getElementById("set-pds") as HTMLInputElement;
 const setHandle = document.getElementById("set-handle") as HTMLInputElement;
 const setPassword = document.getElementById("set-password") as HTMLInputElement;
+const setStayOpen = document.getElementById("set-stayopen") as HTMLInputElement;
+const setPasteBack = document.getElementById("set-pasteback") as HTMLInputElement;
+const setEncrypt = document.getElementById("set-encrypt") as HTMLInputElement;
+const setPassphrase = document.getElementById("set-passphrase") as HTMLInputElement;
 
 // --- state ------------------------------------------------------------------
 
@@ -133,6 +144,9 @@ let nav: NavState = { ...INITIAL_NAV };
 let query = "";
 let kindFilter: "" | "note" | "todo" = "";
 let listRequestId = 0;
+// Queue mode: the overlay stays open while you work through items
+// (Copper's "check them off as you go"). Toggle with Cmd+L.
+let queueMode = false;
 
 const MAX_ROWS = 5;
 // vertical gaps + padding from index.css (palette pad 10*2, border 1*2, gap 8*2)
@@ -218,13 +232,21 @@ function firstSeenByText(): Map<string, number> {
 	return map;
 }
 
+function rowTitle(item: CaptureItemDTO): string {
+	const pin = item.pinned ? "📌 " : "";
+	const check = item.done ? "✓ " : "";
+	return `${pin}${check}${preview(item.text)}`;
+}
+
 function render(): void {
 	const rows = [...visibleRows()].sort(
 		(a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false),
 	);
 	const firstSeen = firstSeenByText();
 	countEl.textContent =
-		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") + `${rows.length} items`;
+		(queueMode ? "[queue] " : "") +
+		(kindFilter ? `[${FILTER_LABELS[kindFilter]}] ` : "") +
+		`${rows.length} items`;
 	listEl.innerHTML = "";
 	if (rows.length === 0 && !query) {
 		const empty = document.createElement("div");
@@ -238,7 +260,11 @@ function render(): void {
 		row.className = `row${nav.navMode && nav.selected === index ? " selected" : ""}`;
 		const text = document.createElement("div");
 		text.className = "text";
-		text.textContent = preview(item.text);
+		text.textContent = rowTitle(item);
+		if (item.done) {
+			text.style.opacity = "0.55";
+			text.style.textDecoration = "line-through";
+		}
 		const meta = document.createElement("div");
 		meta.className = "meta";
 		const origin = item.app ? ` · ${item.app}` : "";
@@ -255,6 +281,24 @@ function render(): void {
 			nav = { selected: index, navMode: true };
 			render();
 		});
+		const actions = document.createElement("div");
+		actions.className = "row-actions";
+		for (const [label, title, fn] of [
+			["⌘Y", "pin", () => togglePin(item)],
+			["⌘⏎", "todo/note", () => toggleKind(item)],
+			["copy", "copy", () => void copyOut(item.id)],
+		] as const) {
+			const btn = document.createElement("button");
+			btn.className = "row-btn";
+			btn.title = title;
+			btn.textContent = label;
+			btn.addEventListener("click", (ev) => {
+				ev.stopPropagation();
+				fn();
+			});
+			actions.appendChild(btn);
+		}
+		row.appendChild(actions);
 		row.addEventListener("dblclick", () => void copyOut(item.id));
 		listEl.appendChild(row);
 	});
@@ -350,6 +394,13 @@ async function openSettings(): Promise<void> {
 	setPds.value = settings.atproto?.pdsUrl ?? "";
 	setHandle.value = settings.atproto?.handle ?? "";
 	setPassword.value = settings.atproto?.appPassword ?? "";
+	setStayOpen.checked = settings.stayOpenOnCopy;
+	setPasteBack.checked = settings.autoPasteBack;
+	setEncrypt.checked = !!settings.encryptPassphrase;
+	setPassphrase.value = settings.encryptPassphrase ?? "";
+	setPassphrase.classList.toggle("hidden", !setEncrypt.checked);
+	queueMode = setStayOpen.checked;
+	render();
 	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
 	setS3Endpoint.value = settings.s3?.endpoint ?? "";
 	setS3Bucket.value = settings.s3?.bucket ?? "";
@@ -377,6 +428,11 @@ document.getElementById("set-save")!.addEventListener("click", async () => {
 	await rpc.request.saveSettings({
 		settings: {
 			clipboardWatch: setClipboard.checked,
+			stayOpenOnCopy: setStayOpen.checked,
+			autoPasteBack: setPasteBack.checked,
+			encryptPassphrase: setEncrypt.checked
+				? setPassphrase.value || undefined
+				: undefined,
 			backend,
 			atproto:
 				backend === "atproto"
@@ -418,6 +474,16 @@ function showFlash(message: string): void {
 	paletteEl.classList.add("hidden");
 	flashEl.classList.remove("hidden");
 	flashText.textContent = message;
+	setTimeout(() => {
+		if (queueMode) {
+			flashEl.classList.add("hidden");
+			paletteEl.classList.remove("hidden");
+			input.focus();
+			void refresh();
+		} else {
+			void rpc.request.hideOverlay({});
+		}
+	}, 900);
 }
 
 async function saveTyped(): Promise<void> {
@@ -434,12 +500,45 @@ async function saveTyped(): Promise<void> {
 		return;
 	}
 	await rpc.request.saveCapture({ text });
-	await rpc.request.hideOverlay({});
+	if (queueMode) {
+		input.value = "";
+		query = "";
+		nav = { ...INITIAL_NAV };
+		input.focus();
+		render();
+		syncHeight();
+	} else {
+		await rpc.request.hideOverlay({});
+	}
+}
+
+let autoPasteBack = false;
+
+function togglePin(item: CaptureItemDTO): void {
+	void rpc.request
+		.updateCapture({ id: item.id, patch: { pinned: !item.pinned } })
+		.then(refresh);
+}
+
+function toggleKind(item: CaptureItemDTO): void {
+	if (!item.kind) return;
+	void rpc.request
+		.updateCapture({
+			id: item.id,
+			patch: { kind: item.kind === "todo" ? "note" : "todo" },
+		})
+		.then(refresh);
 }
 
 async function copyOut(id: string): Promise<void> {
-	await rpc.request.copyOut({ id });
-	showFlash("copied ✓");
+	await rpc.request.copyOut({ id, pasteBack: autoPasteBack });
+	if (!autoPasteBack) showFlash("copied ✓");
+	else hideOverlayLocal(); // paste-back needs the overlay gone; main pastes
+}
+
+function hideOverlayLocal(): void {
+	paletteEl.classList.add("hidden");
+	flashEl.classList.add("hidden");
 }
 
 // --- events -----------------------------------------------------------------
@@ -510,6 +609,13 @@ document.addEventListener("keydown", (e) => {
 		e.preventDefault();
 		nav = moveUp(nav);
 		render();
+		return;
+	}
+	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
+		e.preventDefault();
+		queueMode = !queueMode;
+		render();
+		syncHeight();
 		return;
 	}
 	if (e.key === "Tab") {

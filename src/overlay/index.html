@@ -20,6 +20,19 @@
 			<span>Clipboard watch (auto-capture copies)</span>
 		</label>
 		<label class="setting-row">
+			<input type="checkbox" id="set-stayopen" />
+			<span>Queue mode: stay open after copy-out (also ⌘L)</span>
+		</label>
+		<label class="setting-row">
+			<input type="checkbox" id="set-pasteback" />
+			<span>Auto paste-back into previous app after copy-out</span>
+		</label>
+		<label class="setting-row">
+			<input type="checkbox" id="set-encrypt" />
+			<span>Encrypt remote records (atproto/s3)</span>
+		</label>
+		<input id="set-passphrase" type="password" placeholder="encryption passphrase" />
+		<label class="setting-row">
 			<span>Backend</span>
 			<select id="set-backend">
 				<option value="local">Local SQLite</option>

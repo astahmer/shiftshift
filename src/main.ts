@@ -25,6 +25,7 @@ const ebEvents = Electrobun.events;
 import { ClipboardWatch } from "./capture/clipboardWatch";
 import { getFrontApp } from "./capture/frontApp";
 import { loadSettings } from "./settings";
+import { exportAll, importAll } from "./markdown";
 import {
 	setOnCopyOut,
 	setOnSettingsSaved,
@@ -60,7 +61,10 @@ if (existing) {
 async function buildStore(): Promise<Store> {
 	if (settings.backend === "s3" && settings.s3) {
 		console.log(`[shiftshift] using s3 backend: ${settings.s3.bucket}`);
-		return makeS3Store(settings.s3);
+		return makeS3Store({
+			...settings.s3,
+			encryptPassphrase: settings.encryptPassphrase,
+		});
 	}
 	if (settings.backend === "atproto" && settings.atproto?.appPassword) {
 		const a = settings.atproto;
@@ -74,6 +78,7 @@ async function buildStore(): Promise<Store> {
 			serviceUrl: a.pdsUrl,
 			did: a.spaceDid ?? session.did,
 			getToken: () => session.accessJwt,
+			encryptPassphrase: settings.encryptPassphrase,
 		});
 	}
 	return makeLocalStore(
@@ -214,6 +219,7 @@ Bun.serve({
 		if (url.pathname === "/test" && req.method === "POST") {
 			const body = (await req.json()) as {
 				action: string;
+				dir?: string;
 				text?: string;
 				source?: string;
 				message?: string;
@@ -237,6 +243,36 @@ Bun.serve({
 						}),
 					);
 					return Response.json({ ok: true });
+				case "exportMarkdown": {
+					const dir = body.dir as string;
+					const rows = await Effect.runPromise(
+						service.list({ limit: 1000 }),
+					);
+					const count = await Effect.runPromise(exportAll(rows, dir));
+					return Response.json({ ok: true, count, dir });
+				}
+				case "importMarkdown": {
+					const dir2 = body.dir as string;
+					const items = await Effect.runPromise(importAll(dir2));
+					let added = 0;
+					for (const item of items) {
+						const exists = await Effect.runPromise(
+							store.get(item.id),
+						);
+						if (!exists) {
+							await Effect.runPromise(
+								service.put({
+									text: item.text,
+									kind: item.kind,
+									source: item.source,
+									app: item.app,
+								}),
+							);
+							added++;
+						}
+					}
+					return Response.json({ ok: true, imported: added });
+				}
 				case "frame": {
 					return Response.json({ ok: true, frame: getFrame() });
 				}

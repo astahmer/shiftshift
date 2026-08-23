@@ -27,6 +27,8 @@ export interface CaptureItem {
 	createdAt: number;
 	/** Pinned items sort above everything else and never auto-expire. */
 	pinned?: boolean;
+	/** Todos only: completed. Copying a todo out marks it done (Copper loop). */
+	done?: boolean;
 }
 
 export interface NewCapture {
@@ -47,6 +49,7 @@ export interface ListOptions {
 export interface CapturePatch {
 	kind?: CaptureKind;
 	pinned?: boolean;
+	done?: boolean;
 }
 
 export interface Store {
