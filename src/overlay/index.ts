@@ -173,6 +173,24 @@ type OverlayRPC = {
 let suggestionIdx = -1;
 let activeSuggestions: Array<{ cmd: string; desc: string; run?: () => void }> = [];
 
+// Theme commands are presented as a TOGGLE: typing /light suggests /dark
+// (and vice versa) — suggesting what you already typed is useless.
+const THEME_TOGGLE: Record<string, string> = {
+	"/light": "/dark",
+	"/dark": "/light",
+};
+
+function suggestionsFor(q: string): Array<{
+	cmd: string;
+	desc: string;
+	run?: () => void;
+}> {
+	const query = q.toLowerCase().trim();
+	const toggle = THEME_TOGGLE[query];
+	if (toggle) return COMMANDS.filter((c) => c.cmd === toggle);
+	return COMMANDS.filter((c) => c.cmd.startsWith(query));
+}
+
 const rpc = Electroview.defineRPC<OverlayRPC>({
 	maxRequestTime: 10000,
 	handlers: {
@@ -559,10 +577,28 @@ function suggestionNav(delta: 1 | -1): void {
 }
 
 function runSelectedSuggestion(): boolean {
-	const c = activeSuggestions[suggestionIdx];
+	const typed = query.trim();
+	const selected =
+		suggestionIdx >= 0 ? activeSuggestions[suggestionIdx] : undefined;
+	// No explicit arrow selection: the exact typed command wins, then an
+	// unambiguous single hit; several hits need an arrow selection
+	const c =
+		selected ??
+		COMMANDS.find((s) => s.cmd.trim() === typed) ??
+		(activeSuggestions.length === 1 ? activeSuggestions[0] : undefined);
 	if (!c) return false;
-	input.value = c.cmd.trim();
-	query = input.value;
+	if (selected) {
+		input.value = c.cmd.trim();
+		query = input.value;
+	}
+	if (THEME_TOGGLE[query.trim()]) {
+		// theme flip: apply the chosen theme, then point the input at the
+		// opposite so the NEXT Enter toggles back
+		input.value = THEME_TOGGLE[query.trim()]!;
+		query = input.value;
+		renderCommands(suggestionsFor(query));
+		syncHeight();
+	}
 	c.run?.();
 	return true;
 }
@@ -767,11 +803,9 @@ async function handleEditKey(key: string, focused: boolean): Promise<void> {
 input.addEventListener("input", () => {
 	query = input.value;
 	nav = { ...INITIAL_NAV };
+	suggestionIdx = -1; // fresh typing clears any arrow selection
 	if (query.startsWith("/")) {
-		const q = query.toLowerCase();
-		renderCommands(
-			COMMANDS.filter((c) => c.cmd.startsWith(q)),
-		);
+		renderCommands(suggestionsFor(query));
 		syncHeight();
 		return; // don't let the captures refresh wipe command suggestions
 	}
@@ -809,7 +843,9 @@ document.addEventListener("keydown", (e) => {
 		}
 		if (e.key === "Enter") {
 			e.preventDefault();
-			runSelectedSuggestion();
+			if (runSelectedSuggestion()) return;
+			// ambiguous (no selection, several hits) — do nothing rather than
+			// guess or save the raw "/..." text
 			return;
 		}
 	}
@@ -835,9 +871,9 @@ document.addEventListener("keydown", (e) => {
 	if (e.key === "Tab") {
 		e.preventDefault();
 		if (query.startsWith("/")) {
-			// complete the first matching suggestion
-			const q = query.toLowerCase();
-			const match = COMMANDS.find((c) => c.cmd.startsWith(q));
+			// complete the first displayed suggestion (theme queries show the
+			// opposite theme, so Tab flips /light → /dark too)
+			const match = suggestionsFor(query)[0];
 			if (match) {
 				input.value = match.cmd.trim();
 				query = input.value;

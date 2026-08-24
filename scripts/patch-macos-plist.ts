@@ -200,7 +200,16 @@ function scanOnce(): void {
 	}
 }
 
-if (process.argv.includes("--watch")) {
+const explicitPath = process.argv[2];
+if (explicitPath && explicitPath !== "--watch") {
+	// e.g. install-app.sh re-patching the INSTALLED copy in place
+	if (!existsSync(join(explicitPath, "Contents", "Info.plist"))) {
+		console.error(`[patch-plist] not an .app bundle: ${explicitPath}`);
+		process.exit(1);
+	}
+	patchApp(explicitPath);
+	console.log(`[patch-plist] patched ${explicitPath}`);
+} else if (process.argv.includes("--watch")) {
 	console.log("[patch-plist] watching build/ …");
 	scanOnce();
 	setInterval(scanOnce, 1500);

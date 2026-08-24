@@ -8,7 +8,9 @@
  */
 import { readdirSync } from "node:fs";
 
-const PORT = 47474;
+// Distinct from the installed app's 47474 so e2e can run while the real
+// instance stays resident.
+const PORT = Number(process.env.SHIFTSHIFT_E2E_PORT ?? 47475);
 const HEALTH = `http://127.0.0.1:${PORT}/health`;
 const TEST = `http://127.0.0.1:${PORT}/test`;
 const OUT_DIR = "artifacts/screens";
@@ -151,6 +153,29 @@ try {
 		);
 
 	await test("hide");
+
+	// ---- Accessibility / selection capture -------------------------------
+	// The grab hook runs INSIDE the app's cottontail runtime — exactly the
+	// process whose identity TCC evaluates. granted:false here means the
+	// bundle identity fix didn't take (or the grant targets the wrong copy).
+	say("accessibility / selection grab (in-process)");
+	const health = (await fetch(HEALTH).then((r) => r.json())) as {
+		accessibilityGranted?: boolean;
+	};
+	const grabRes = (await test("grab")) as {
+		ok: boolean;
+		granted: boolean;
+		text: string | null;
+	};
+	if (health.accessibilityGranted && grabRes.granted) {
+		pass(
+			`AX trusted in-process; grab executed (text: ${JSON.stringify(grabRes.text ?? null)})`,
+		);
+	} else {
+		fail(
+			`selection capture not functional — health.accessibilityGranted=${health.accessibilityGranted} grab.granted=${grabRes.granted}. Re-run scripts/install-app.sh, then grant ~/Applications/shiftshift.app in Privacy → Accessibility.`,
+		);
+	}
 } finally {
 	dev.kill();
 	Bun.spawnSync(["pkill", "-f", "shiftshift-dev"]);
