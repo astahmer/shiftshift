@@ -444,13 +444,20 @@ function setSelectionAtEnd(el: HTMLInputElement): void {
 	el.setSelectionRange(el.value.length, el.value.length);
 }
 
+function applyThemeInstant(theme: "dark" | "light"): void {
+	document.documentElement.dataset.theme = theme;
+}
+
 function setSourceHint(text: string): void {
 	sourceHintEl.textContent = text;
 	sourceHintEl.classList.toggle("hidden", !text);
 }
 
 a11yEl.addEventListener("click", () => {
-	void rpc.request.openA11ySettings({});
+	rpc.request
+		.openA11ySettings({})
+		.then(() => console.log("[overlay] openA11ySettings rpc ok"))
+		.catch((e) => console.error("[overlay] openA11ySettings failed", e));
 });
 gearBtn.addEventListener("click", () => {
 	void openSettings();
@@ -458,7 +465,18 @@ gearBtn.addEventListener("click", () => {
 
 // --- command suggestions ----------------------------------------------------
 
+async function applyTheme(theme: "dark" | "light"): Promise<void> {
+	document.documentElement.dataset.theme = theme;
+	const { settings } = await rpc.request.getSettings({});
+	await rpc.request.saveSettings({
+		settings: { ...settings, theme },
+	});
+	setTheme.value = theme;
+}
+
 const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
+	{ cmd: "/light", desc: "switch to light theme", run: () => void applyTheme("light") },
+	{ cmd: "/dark", desc: "switch to dark theme", run: () => void applyTheme("dark") },
 	{
 		cmd: "/todo ",
 		desc: "save the rest as a todo",
@@ -531,7 +549,7 @@ function renderCommands(
 
 async function openSettings(): Promise<void> {
 	const { settings } = await rpc.request.getSettings({});
-	document.documentElement.dataset.theme = settings.theme;
+	applyThemeInstant(settings.theme);
 	setTheme.value = settings.theme;
 	setSelection.value = settings.selectionMode;
 	setClipboard.checked = settings.clipboardWatch;

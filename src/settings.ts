@@ -31,6 +31,8 @@ export interface Settings {
 	autoPasteBack: boolean;
 	/** Encrypt remote (atproto/s3) record bodies with this passphrase. */
 	encryptPassphrase?: string;
+	/** Set once a selection grab has provably worked (hides setup hints). */
+	a11yFunctional?: boolean;
 	backend: "local" | "atproto" | "s3";
 	/** Reusable text templates, shown by /tpl and copied on selection. */
 	snippets?: Array<{ name: string; text: string }>;

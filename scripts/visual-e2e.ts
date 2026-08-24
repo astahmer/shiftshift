@@ -93,7 +93,21 @@ try {
 	else fail(`unexpected frame width ${frame.width}`);
 
 	say("capturing screenshots");
-	const inputShot = await screenshot("palette-input");
+	// capture the palette WINDOW directly (pixel-exact, any display)
+	const winIdRes = Bun.spawnSync(["xcrun", "swift", "scripts/winids.swift"], {
+		stdout: "pipe",
+	});
+	const winLine = winIdRes.stdout
+		.toString()
+		.split("\n")
+		.find((l) => l.startsWith("WIN "));
+	const winId = winLine ? winLine.split(/\s+/)[1] : null;
+	const inputShot = winId
+		? (() => {
+				Bun.spawnSync(["screencapture", "-o", "-x", `-l${winId}`, "artifacts/screens/palette-input.png"]);
+				return "artifacts/screens/palette-input.png";
+			})()
+		: await screenshot("palette-input");
 	// dynamic crop of the palette from the full-screen shot
 	const { x: fx, y: fy, width: fw, height: fh } = frame;
 	const scale = 3024 / 1512; // 2x retina; derive from png width if needed

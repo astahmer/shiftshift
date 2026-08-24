@@ -30,7 +30,7 @@ import Electrobun from "electrobun/main";
 const ebEvents = Electrobun.events;
 import { ClipboardWatch } from "./capture/clipboardWatch";
 import { getFrontApp } from "./capture/frontApp";
-import { loadSettings } from "./settings";
+import { loadSettings, saveSettings } from "./settings";
 import { exportAll, importAll } from "./markdown";
 import {
 	setOnCopyOut,
@@ -169,7 +169,10 @@ const watch = new ClipboardWatch({
 	readClipboard: () => Utils.clipboardReadText(),
 });
 setOnCopyOut(() => watch.suppress());
-setOnOpenA11ySettings(() => openAccessibilitySettings());
+setOnOpenA11ySettings(() => {
+	console.log("[shiftshift] opening Accessibility settings pane");
+	openAccessibilitySettings();
+});
 setA11yProvider(isAccessibilityGranted);
 
 function statusLine(): string {
@@ -216,6 +219,13 @@ async function handleDoubleShift(): Promise<void> {
 	const app = await Effect.runPromise(getFrontApp());
 	watch.suppress(2000); // covers the delayed clipboard restore
 	const text = grab.text?.trim() ?? "";
+	if (text.length > 0) {
+		// empirical proof that event posting works — the AXIsProcessTrusted
+		// flag is unreliable for our process, so success overrides it
+		settings.a11yFunctional = true;
+		saveSettings(settings);
+		setStatus(settings.clipboardWatch ? "watching clipboard" : "ready");
+	}
 	if (text.length > 0 && settings.selectionMode !== "instant") {
 		fillInput(text, app?.name ?? undefined);
 		return;
@@ -330,6 +340,10 @@ Bun.serve({
 				case "grab": {
 					const grab = await Effect.runPromise(grabSelection());
 					return Response.json({ ok: true, ...grab });
+				}
+				case "openA11y": {
+					openAccessibilitySettings();
+					return Response.json({ ok: true });
 				}
 				case "quit":
 					setTimeout(() => process.exit(0), 100);
