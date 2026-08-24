@@ -32,8 +32,10 @@ const OTHER_MODIFIER_MASK =
 	0x0000_0040 |
 	0x0000_0020;
 const DOUBLE_TAP_WINDOW_MS = 350;
-/** A press held longer than this is text-selection/shortcut usage, not a tap. */
-const MAX_TAP_HOLD_MS = 220;
+/** A press held longer than this is text-selection/shortcut usage, not a tap.
+ * Deliberate invocation taps are snappy (<100ms); anything medium/long is
+ * caps/selection/shortcut usage and must never fire. */
+const MAX_TAP_HOLD_MS = 150;
 /** kCGEventKeyDown — used to detect ordinary typing between shift taps. */
 const CG_EVENT_KEY_DOWN = 10;
 /** Key activity within this window means the user is TYPING (e.g. holding

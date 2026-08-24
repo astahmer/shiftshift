@@ -182,4 +182,11 @@ describe("tap-hold bounds", () => {
 		const up = step(s, UP, 1080, 350);
 		expect(up.phase).toBe("ARMED");
 	});
+
+	test("medium holds (~200ms) never arm — only very short taps count", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		const up = step(s, UP, 1205, 350); // held ~205ms > MAX_TAP_HOLD_MS
+		expect(up.phase).toBe("IDLE");
+	});
 });
