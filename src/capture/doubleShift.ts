@@ -76,9 +76,20 @@ function loadCoreGraphics(): CoreGraphicsLib | null {
 	}
 }
 
+/** Append-only forensics: every fired trigger with its transition history. */
+function logTrigger(history: Array<Record<string, unknown>>): void {
+	try {
+		const entry = JSON.stringify({ at: new Date().toISOString(), history });
+		const { appendFileSync } = require("node:fs") as typeof import("node:fs");
+		appendFileSync("/tmp/shiftshift-triggers.log", entry + "\n");
+	} catch {}
+}
+
 export interface DoubleShiftOptions {
 	onTrigger: () => void;
 	windowMs?: number;
+	/** While true, the machine freezes (e.g. our own overlay is open). */
+	paused?: () => boolean;
 }
 
 /**
@@ -91,6 +102,9 @@ export interface DoubleShiftOptions {
  * release. A post-trigger cooldown prevents chain-firing.
  */
 export type Phase = "IDLE" | "PRESSED" | "ARMED";
+
+/** Minimum press duration for a shift edge to count as a real tap. */
+const MIN_TAP_HOLD_MS = 30;
 
 export interface ShiftState {
 	phase: Phase;
@@ -130,9 +144,8 @@ export function step(
 	}
 	// shift released
 	if (state.phase === "PRESSED") {
-		// long hold = selection/shortcut usage, not a tap → don't arm
 		const held = now - state.pressStartedAt;
-		if (held > MAX_TAP_HOLD_MS) {
+		if (held < MIN_TAP_HOLD_MS || held > MAX_TAP_HOLD_MS) {
 			return { ...state, phase: "IDLE", triggered: false };
 		}
 		return {
@@ -167,19 +180,19 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 		pressStartedAt: 0,
 		cooldownUntil: 0,
 	});
-	let shiftWasDown = false;
+	const history: Array<Record<string, unknown>> = [];
 
 	const tick = () => {
+		// Our own overlay is open — typing capitals in it must not toggle it.
+		if (options.paused?.()) return;
+
 		if (process.env.SHIFTSHIFT_DEBUG_KEYS === "1") {
-			console.log(
-				`[keys] phase=${state.phase} shiftWasDown=${shiftWasDown}`,
-			);
+			console.log(`[keys] phase=${state.phase}`);
 		}
 		// Password fields: never fire while secure input is active, and
 		// require an observed clean press edge before arming.
 		if (secureInputActive()) {
 			state = { ...start(), lastReleaseAt: -Infinity };
-			shiftWasDown = false;
 			return;
 		}
 		const flags = lib!.symbols.CGEventSourceFlagsState(K_COMBINED_SESSION_STATE);
@@ -187,13 +200,26 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 		const shiftDown =
 			(flags & BigInt(NX_SHIFT_MASK)) !== 0n && !otherDown;
 
+		const now = Date.now();
+
 		const next = step(
 			state,
 			{ shiftDown, otherDown },
-			Date.now(),
+			now,
 			options.windowMs ?? DOUBLE_TAP_WINDOW_MS,
 		);
-		if (next.triggered) options.onTrigger();
+		history.push({
+			t: now,
+			down: shiftDown,
+			fired: next.triggered,
+			phase: next.phase,
+		});
+		if (history.length > 12) history.shift();
+
+		if (next.triggered) {
+			logTrigger(history);
+			options.onTrigger();
+		}
 		state = {
 			phase: next.phase,
 			lastReleaseAt: next.lastReleaseAt,

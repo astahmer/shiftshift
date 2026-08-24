@@ -107,3 +107,19 @@ describe("double-shift state machine", () => {
 		}
 	});
 });
+
+describe("tap-hold bounds", () => {
+	test("ultra-short edges (<30ms) are glitch-filtered", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350); // press at 1000
+		const up = step(s, UP, 1010, 350); // released 10ms later → glitch
+		expect(up.phase).toBe("IDLE"); // not armed
+	});
+
+	test("normal taps (~80ms hold) still arm", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		const up = step(s, UP, 1080, 350);
+		expect(up.phase).toBe("ARMED");
+	});
+});

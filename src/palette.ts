@@ -372,6 +372,20 @@ export function openFlash(message: string): void {
 	}, FLASH_MS);
 }
 
+/** Fill the (already open) input with externally-grabbed text.
+ * If the user already typed something, keep theirs and store ours silently. */
+export function fillInput(text: string, appLabel?: string): void {
+	setMode({
+		mode: "input",
+		text,
+		app: appLabel,
+		status: currentStatus,
+	});
+	visible = true;
+	overlayWindow.show();
+	overlayWindow.activate();
+}
+
 export function hide(): void {
 	visible = false;
 	lastFlash = null;

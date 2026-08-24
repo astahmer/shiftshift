@@ -47,6 +47,7 @@ import {
 	setStatus,
 	getFrame,
 	overlayRpc,
+	fillInput,
 } from "./palette";
 
 mark("imports done");
@@ -205,39 +206,36 @@ async function handleDoubleShift(): Promise<void> {
 		hide();
 		return;
 	}
+	// Open INSTANTLY; the clipboard grab resolves in the background.
+	// (Awaiting it here made every invocation feel ~500ms sluggish.)
 	watch.suppress();
-	const grab = await Effect.runPromise(grabSelection());
+	const grabPromise = Effect.runPromise(grabSelection());
+	openInput();
+
+	const grab = await grabPromise;
 	const app = await Effect.runPromise(getFrontApp());
 	watch.suppress(2000); // covers the delayed clipboard restore
-	if (grab.text) {
-		const text = grab.text.trim();
-		if (text.length > 0) {
-			if (settings.selectionMode === "confirm") {
-				// Land the grab in the input; Enter confirms.
-				openInput({ text, app: app?.name ?? null });
-				return;
-			}
-			await Effect.runPromise(
-				service.put({
-					text,
-					source: "selection",
-					kind: "note",
-					app: app?.name ?? null,
-				}),
-			);
-			openFlash(`captured ✓${app ? ` — ${app.name}` : ""}`);
-			return;
-		}
+	const text = grab.text?.trim() ?? "";
+	if (text.length > 0 && settings.selectionMode !== "instant") {
+		fillInput(text, app?.name ?? undefined);
+		return;
+	}
+	if (text.length > 0) {
+		await Effect.runPromise(
+			service.put({
+				text,
+				source: "selection",
+				kind: "note",
+				app: app?.name ?? null,
+			}),
+		);
+		hide();
+		openFlash(`captured ✓${app ? ` — ${app.name}` : ""}`);
+		return;
 	}
 	if (!grab.granted) {
 		setStatus("⚠︎ System Settings → Privacy → Accessibility → enable shiftshift");
-	} else if (!grab.text) {
-		console.log(
-			"[shiftshift] grab attempt made but clipboard unchanged — no selection " +
-				"in frontmost app, or event posting blocked",
-		);
 	}
-	openInput();
 }
 
 const stopDoubleShift = startDoubleShift({
