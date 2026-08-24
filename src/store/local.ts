@@ -32,27 +32,42 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 		CREATE INDEX IF NOT EXISTS idx_captures_created
 			ON captures (created_at DESC);
 	`);
-	// lightweight migration: pinned column (ignore error if it exists)
+	// lightweight migration (ignore error if column already present)
 	for (const col of ["pinned", "done", "rank"]) {
 		try {
-			db.exec(`ALTER TABLE captures ADD COLUMN ${col} INTEGER DEFAULT 0`);
+			// rank must stay NULLable: NULL = "never manually moved" → sorts on
+			// the chronological timeline (see ranking.ts). A DEFAULT 0 would
+			// collapse every item onto the same position and break reordering.
+			const ddl =
+				col === "rank"
+					? "ALTER TABLE captures ADD COLUMN rank REAL"
+					: `ALTER TABLE captures ADD COLUMN ${col} INTEGER DEFAULT 0`;
+			db.exec(ddl);
 		} catch {
 			/* column already present */
 		}
 	}
 	db.exec("UPDATE captures SET pinned = 0 WHERE pinned IS NULL");
 	db.exec("UPDATE captures SET done = 0 WHERE done IS NULL");
-	db.exec("UPDATE captures SET rank = 0 WHERE rank IS NULL");
+	// one-time repair for DBs created by the old DEFAULT-0 migration: rank 0
+	// could only ever come from that default (moves were no-ops), so treat it
+	// as "unranked" again.
+	db.exec("UPDATE captures SET rank = NULL WHERE rank = 0");
 
 	const insert = db.prepare(
 		`INSERT INTO captures (id, kind, text, source, app, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?)`,
 	);
 	const COLS =
-		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned, COALESCE(done, 0) AS done, COALESCE(rank, 0) AS rank";
+		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned, COALESCE(done, 0) AS done, rank";
+	// ranked items interleave with chronological ones on one numeric scale;
+	// ties (same millisecond) break by insertion order, newest insert first
+	const ORDER =
+		"ORDER BY pinned DESC, " +
+		"(CASE WHEN rank IS NULL THEN created_at / 1000.0 ELSE rank END) DESC, " +
+		"created_at DESC, rowid DESC";
 	const selectAll = db.prepare(
-		`SELECT ${COLS} FROM captures
-		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
+		`SELECT ${COLS} FROM captures ${ORDER} LIMIT ?`,
 	);
 	const countAll = db.prepare("SELECT COUNT(*) AS c FROM captures");
 	const countByKind = db.prepare("SELECT COUNT(*) AS c FROM captures WHERE kind = ?");
@@ -65,9 +80,20 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 	};
 
 	const selectByKind = db.prepare(
-		`SELECT ${COLS} FROM captures WHERE kind = ?
-		 ORDER BY pinned DESC, created_at DESC, id DESC LIMIT ?`,
+		`SELECT ${COLS} FROM captures WHERE kind = ? ${ORDER} LIMIT ?`,
 	);
+
+	type RawRow = Omit<CaptureItem, "pinned" | "done"> & {
+		pinned: number;
+		done: number;
+	};
+	type Row = RawRow;
+	const normalize = (r: RawRow): CaptureItem => ({
+		...r,
+		pinned: r.pinned === 1,
+		done: r.done === 1,
+		rank: r.rank ?? undefined,
+	});
 
 	const listeners = new Set<() => void>();
 	const notify = () => {
@@ -84,7 +110,7 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 						text: input.text,
 						source: input.source,
 						app: input.app ?? null,
-						createdAt: Date.now(),
+						createdAt: input.createdAt ?? Date.now(),
 					};
 					insert.run(
 						item.id,
@@ -103,11 +129,11 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 			Effect.try({
 				try: () => {
 					const row = db
-						.query<CaptureItem, [string]>(
+						.query<Row, [string]>(
 							`SELECT ${COLS} FROM captures WHERE id = ?`,
 						)
 						.get(id);
-					return row ?? null;
+					return row ? normalize(row) : null;
 				},
 				catch: (cause) => new Error(`store get failed: ${String(cause)}`),
 			}),
@@ -116,9 +142,9 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 				const limit = options?.limit ?? 200;
 				let rows: CaptureItem[];
 				if (options?.kind) {
-					rows = selectByKind.all(options.kind, limit) as CaptureItem[];
+					rows = (selectByKind.all(options.kind, limit) as Row[]).map(normalize);
 				} else {
-					rows = selectAll.all(limit) as CaptureItem[];
+					rows = (selectAll.all(limit) as Row[]).map(normalize);
 				}
 				const q = options?.query?.trim().toLowerCase();
 				if (!q) return rows;
@@ -163,13 +189,12 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 						id,
 					);
 					notify();
-					return (
-						db
-							.query<CaptureItem, [string]>(
-								`SELECT ${COLS} FROM captures WHERE id = ?`,
-							)
-							.get(id) ?? null
-					);
+					const updated = db
+						.query<RawRow, [string]>(
+							`SELECT ${COLS} FROM captures WHERE id = ?`,
+						)
+						.get(id);
+					return updated ? normalize(updated) : null;
 				},
 				catch: (cause) => new Error(`store update failed: ${String(cause)}`),
 			}),

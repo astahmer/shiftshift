@@ -13,9 +13,7 @@ export function effectiveRank(item: {
 	rank?: number;
 	createdAt: number;
 }): number {
-	return item.rank !== undefined && item.rank > 0
-		? item.rank
-		: item.createdAt / 1000;
+	return item.rank !== undefined ? item.rank : item.createdAt / 1000;
 }
 
 /**

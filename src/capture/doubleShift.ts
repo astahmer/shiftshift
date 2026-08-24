@@ -7,9 +7,10 @@
  *
  * State machine (pure, unit-tested in doubleShift.test.ts):
  *   idle → tap1(press) → wait(release) → tap2(press within window) → TRIGGER
- * Presses/releases while ANY other modifier is held are ignored entirely and
- * leave the machine untouched — otherwise Cmd+Shift shortcuts create
- * synthetic transitions that fire on a later single Shift press.
+ * Presses/releases while ANY other modifier is held cancel the gesture
+ * entirely — otherwise Cmd+Shift shortcuts create synthetic transitions.
+ * Ordinary TYPING also cancels: if a non-modifier key was struck recently,
+ * shift taps are capital-letter usage, never an invocation.
  */
 import { dlopen, FFIType } from "bun:ffi";
 
@@ -26,6 +27,11 @@ const OTHER_MODIFIER_MASK =
 const DOUBLE_TAP_WINDOW_MS = 350;
 /** A press held longer than this is text-selection/shortcut usage, not a tap. */
 const MAX_TAP_HOLD_MS = 220;
+/** kCGEventKeyDown — used to detect ordinary typing between shift taps. */
+const CG_EVENT_KEY_DOWN = 10;
+/** Key activity within this window means the user is TYPING (e.g. holding
+ * shift for capitals); shift taps woven into typing must never fire. */
+const TYPING_QUIET_MS = 400;
 /** After firing, ignore everything briefly so one trigger can't chain. */
 const TRIGGER_COOLDOWN_MS = 400;
 const POLL_MS = 40;
@@ -34,6 +40,9 @@ interface CoreGraphicsLib {
 	symbols: {
 		CGEventSourceFlagsState: {
 			(stateId: number): bigint;
+		};
+		CGEventSourceSecondsSinceLastEventType: {
+			(stateId: number, eventType: number): number;
 		};
 	};
 }
@@ -68,6 +77,10 @@ function loadCoreGraphics(): CoreGraphicsLib | null {
 					args: [FFIType.u32],
 					returns: FFIType.u64,
 				},
+			CGEventSourceSecondsSinceLastEventType: {
+				args: [FFIType.u32, FFIType.u32],
+				returns: FFIType.double,
+			},
 			},
 		);
 		return opened as unknown as CoreGraphicsLib;
@@ -113,14 +126,25 @@ export interface ShiftState {
 	cooldownUntil: number;
 }
 
+export interface ShiftFlags {
+	shiftDown: boolean;
+	otherDown: boolean;
+	/** A non-modifier key was struck within the recent past — typing context. */
+	typingRecently?: boolean;
+}
+
 export function step(
 	state: ShiftState,
-	flags: { shiftDown: boolean; otherDown: boolean },
+	flags: ShiftFlags,
 	now: number,
 	windowMs: number,
 ): ShiftState & { triggered: boolean } {
 	if (now < state.cooldownUntil) return { ...state, triggered: false };
-	if (flags.otherDown) return { ...state, triggered: false };
+	// Typing (letters woven around shift taps for capitals) and held
+	// modifiers both invalidate the gesture: drop back to IDLE so neither a
+	// pending arm nor a mid-tap press can fire later.
+	if (flags.otherDown || flags.typingRecently)
+		return { ...state, phase: "IDLE", triggered: false };
 
 	if (flags.shiftDown) {
 		if (
@@ -199,18 +223,24 @@ export function startDoubleShift(options: DoubleShiftOptions): () => void {
 		const otherDown = (flags & BigInt(OTHER_MODIFIER_MASK)) !== 0n;
 		const shiftDown =
 			(flags & BigInt(NX_SHIFT_MASK)) !== 0n && !otherDown;
+		const secsSinceKey = lib!.symbols.CGEventSourceSecondsSinceLastEventType(
+			K_COMBINED_SESSION_STATE,
+			CG_EVENT_KEY_DOWN,
+		);
+		const typingRecently = secsSinceKey * 1000 < TYPING_QUIET_MS;
 
 		const now = Date.now();
 
 		const next = step(
 			state,
-			{ shiftDown, otherDown },
+			{ shiftDown, otherDown, typingRecently },
 			now,
 			options.windowMs ?? DOUBLE_TAP_WINDOW_MS,
 		);
 		history.push({
 			t: now,
 			down: shiftDown,
+			typing: typingRecently,
 			fired: next.triggered,
 			phase: next.phase,
 		});

@@ -100,7 +100,7 @@ export function makeS3Store(config: S3Config): Store {
 						text: input.text,
 						source: input.source,
 						app: input.app ?? null,
-						createdAt: Date.now(),
+						createdAt: input.createdAt ?? Date.now(),
 					};
 					await putObject(`${id}.json`, await maybeEncrypt(record));
 					return { id, ...record } satisfies CaptureItem;

@@ -42,6 +42,8 @@ export interface NewCapture {
 	text: string;
 	source: CaptureSource;
 	app?: string | null;
+	/** Override creation time (epoch ms) — used by imports/backfills/tests. */
+	createdAt?: number;
 }
 
 export interface ListOptions {

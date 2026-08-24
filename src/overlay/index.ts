@@ -170,6 +170,9 @@ type OverlayRPC = {
 	};
 };
 
+let suggestionIdx = -1;
+let activeSuggestions: Array<{ cmd: string; desc: string; run?: () => void }> = [];
+
 const rpc = Electroview.defineRPC<OverlayRPC>({
 	maxRequestTime: 10000,
 	handlers: {
@@ -523,15 +526,17 @@ function renderCommands(
 	extra: string[] = [],
 ): void {
 	listEl.innerHTML = "";
+	activeSuggestions = commands;
+	if (suggestionIdx >= commands.length) suggestionIdx = commands.length - 1;
 	for (const line of extra) {
 		const d = document.createElement("div");
 		d.className = "empty";
 		d.textContent = line;
 		listEl.appendChild(d);
 	}
-	for (const c of commands) {
+	commands.forEach((c, index) => {
 		const row = document.createElement("div");
-		row.className = "row";
+		row.className = `row${index === suggestionIdx ? " selected" : ""}`;
 		const t = document.createElement("div");
 		t.className = "text";
 		t.textContent = c.cmd.trim();
@@ -541,8 +546,25 @@ function renderCommands(
 		row.append(t, meta);
 		row.addEventListener("click", () => c.run?.());
 		listEl.appendChild(row);
-	}
+	});
 	countEl.textContent = `${commands.length} commands`;
+}
+
+function suggestionNav(delta: 1 | -1): void {
+	suggestionIdx = Math.max(
+		0,
+		Math.min(activeSuggestions.length - 1, suggestionIdx + delta),
+	);
+	renderCommands(activeSuggestions);
+}
+
+function runSelectedSuggestion(): boolean {
+	const c = activeSuggestions[suggestionIdx];
+	if (!c) return false;
+	input.value = c.cmd.trim();
+	query = input.value;
+	c.run?.();
+	return true;
 }
 
 // --- settings panel ---------------------------------------------------------
@@ -773,6 +795,23 @@ document.addEventListener("keydown", (e) => {
 		e.preventDefault();
 		void rpc.request.hideOverlay({});
 		return;
+	}
+	if (query.startsWith("/") && activeSuggestions.length > 0) {
+		if (e.key === "ArrowDown") {
+			e.preventDefault();
+			suggestionNav(1);
+			return;
+		}
+		if (e.key === "ArrowUp") {
+			e.preventDefault();
+			suggestionNav(-1);
+			return;
+		}
+		if (e.key === "Enter") {
+			e.preventDefault();
+			runSelectedSuggestion();
+			return;
+		}
 	}
 	if (e.key === "ArrowDown") {
 		e.preventDefault();

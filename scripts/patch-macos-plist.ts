@@ -150,10 +150,35 @@ function patchApp(appPath: string): boolean {
 	// FFI calls has its own identifier, and TCC must accept it under the same
 	// grant recorded for the bundle.
 	const id = codesignIdentity();
+
+	// 1) deep-sign everything
+	Bun.spawnSync(["codesign", "--force", "--deep", "--sign", id, appPath]);
+
+	// 2) fix the nested runtime binary's identity: TCC evaluates
+	// AXIsProcessTrusted against the CALLING process's own identifier, and
+	// deep-sign leaves it as "cottontail" — which never matches grants
+	// recorded for the bundle (dev.shiftshift.app). This one-line difference
+	// made Accessibility silently non-functional forever.
+	const macosDir = join(appPath, "Contents", "MacOS");
+	for (const bin of readdirSync(macosDir)) {
+		if (!bin.startsWith("cottontail")) continue;
+		Bun.spawnSync([
+			"codesign",
+			"--force",
+			"--sign",
+			id,
+			"--identifier",
+			"dev.shiftshift.app",
+			join(macosDir, bin),
+		]);
+	}
+
+	// 3) reseal the outer bundle (nested re-sign invalidated CodeResources)
+	// with a designated requirement WITHOUT an identifier clause, so both the
+	// bundle and its runtime child satisfy the same grant.
 	Bun.spawnSync([
 		"codesign",
 		"--force",
-		"--deep",
 		"--sign",
 		id,
 		"--requirements",

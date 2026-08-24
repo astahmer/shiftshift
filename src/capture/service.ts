@@ -38,11 +38,15 @@ export interface CaptureServiceApi {
 /** Lazily resolved so importing this module never boots Electrobun FFI
  * (keeps the module headless-testable). */
 function systemWriteClipboard(text: string): void {
-	// eslint-disable-next-line @typescript-eslint/no-require-imports
-	const { Utils } = require("electrobun/main") as {
-		Utils: { clipboardWriteText(t: string): void };
-	};
-	Utils.clipboardWriteText(text);
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const { Utils } = require("electrobun/main") as {
+			Utils: { clipboardWriteText(t: string): void };
+		};
+		Utils.clipboardWriteText(text);
+	} catch {
+		// headless test environment — no clipboard to write
+	}
 }
 
 export function makeCaptureService(

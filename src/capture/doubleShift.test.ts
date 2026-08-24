@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { step } from "./doubleShift";
+import { step, type ShiftFlags } from "./doubleShift";
 
-const DOWN = { shiftDown: true, otherDown: false };
-const UP = { shiftDown: false, otherDown: false };
+const DOWN: ShiftFlags = { shiftDown: true, otherDown: false };
+const UP: ShiftFlags = { shiftDown: false, otherDown: false };
 const CMD_SHIFT_DOWN = { shiftDown: true, otherDown: true };
 const SHIFT_UP_UNDER_CMD = { shiftDown: false, otherDown: true };
 
@@ -85,18 +85,18 @@ describe("double-shift state machine", () => {
 		expect(step(s, DOWN, 1200, 350).triggered).toBe(false);
 	});
 
-	test("shift released under cmd then pure press: no fake trigger", () => {
-		// hold shift, cmd joins, shift releases under cmd (frozen), cmd
-		// releases (still frozen state-wise since shift is up)… the next
-		// PURE press has no armed window to satisfy unless a real release
-		// preceded it
+	test("modifier overlap cancels the pending gesture", () => {
+		// any event while cmd is held drops the machine to IDLE — shortcut
+		// sequences can never leave an armed window behind
 		let s = start();
 		s = step(s, DOWN, 1000, 350); // pure press
-		s = step(s, CMD_SHIFT_DOWN, 1040, 350); // cmd joins → frozen
-		s = step(s, SHIFT_UP_UNDER_CMD, 1080, 350); // shift up under cmd → frozen
-		s = step(s, UP, 1120, 350); // all released → ARMED at 1120
-		const fired = step(s, DOWN, 1300, 350);
-		expect(fired.triggered).toBe(true); // genuine double-tap timing
+		s = step(s, CMD_SHIFT_DOWN, 1040, 350); // cmd joins → cancelled
+		expect(s.phase).toBe("IDLE");
+		s = step(s, SHIFT_UP_UNDER_CMD, 1080, 350); // still IDLE under cmd
+		s = step(s, UP, 1120, 350);
+		expect(s.phase).toBe("IDLE");
+		// even perfectly-timed timing afterwards cannot fire from nothing
+		expect(step(s, DOWN, 1300, 350).triggered).toBe(false);
 	});
 
 	test("held shift ticks do not retrigger", () => {
@@ -105,6 +105,34 @@ describe("double-shift state machine", () => {
 		for (let t = 1010; t < 1100; t += 40) {
 			expect(step(s, DOWN, t, 350).triggered).toBe(false);
 		}
+	});
+
+	test("typing between taps prevents trigger (capital-letter usage)", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350); // shift held for a capital
+		s = step(s, { ...UP, typingRecently: false }, 1040, 350);
+		// letter keys struck after the release → typing context
+		s = step(s, { ...UP, typingRecently: true }, 1080, 350);
+		s = step(s, { ...DOWN, typingRecently: true }, 1200, 350); // next capital
+		expect(s.triggered).toBe(false);
+		expect(s.phase).toBe("IDLE"); // typing resets the machine entirely
+	});
+
+	test("typing invalidates an armed window", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		s = step(s, UP, 1050, 350); // armed
+		s = step(s, { ...UP, typingRecently: true }, 1100, 350); // user typed
+		const fired = step(s, DOWN, 1250, 350); // would-be second tap
+		expect(fired.triggered).toBe(false);
+	});
+
+	test("clean double-tap with quiet keyboard still fires", () => {
+		let s = start();
+		s = step(s, { ...DOWN, typingRecently: false }, 1000, 350);
+		s = step(s, { ...UP, typingRecently: false }, 1050, 350);
+		const fired = step(s, { ...DOWN, typingRecently: false }, 1200, 350);
+		expect(fired.triggered).toBe(true);
 	});
 });
 
