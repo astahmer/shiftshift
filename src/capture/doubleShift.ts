@@ -39,8 +39,12 @@ const MAX_TAP_HOLD_MS = 150;
 /** kCGEventKeyDown — used to detect ordinary typing between shift taps. */
 const CG_EVENT_KEY_DOWN = 10;
 /** Key activity within this window means the user is TYPING (e.g. holding
- * shift for capitals); shift taps woven into typing must never fire. */
-const TYPING_QUIET_MS = 400;
+ * shift for capitals); shift taps woven into typing must never fire.
+ * Kept SHORT on purpose: a long window adds a felt delay between the last
+ * typed character and the next possible invocation. Capital protection is
+ * mostly covered by MAX_TAP_HOLD_MS (capitals are hold-based) — this only
+ * needs to catch the keydowns interleaved with genuinely quick taps. */
+const TYPING_QUIET_MS = 150;
 /** After firing, ignore everything briefly so one trigger can't chain. */
 const TRIGGER_COOLDOWN_MS = 400;
 const POLL_MS = 40;

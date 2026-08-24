@@ -16,6 +16,34 @@ export interface FrontApp {
 let cache: { at: number; app: FrontApp | null } = { at: 0, app: null };
 const CACHE_MS = 1000;
 
+/**
+ * Synchronous frontmost bundle-id probe via LaunchServices (`lsappinfo`,
+ * ~80ms total). Immune to the intermittent System Events garbage answers
+ * that plague getFrontApp(). Used to record the focus donor at palette
+ * open time, where blocking briefly is acceptable.
+ */
+export function getFrontBundleIdSync(): string | null {
+	try {
+		const asn = Bun.spawnSync(["lsappinfo", "front"])
+			.stdout.toString()
+			.trim();
+		if (!asn.startsWith("ASN:")) return null;
+		const res = Bun.spawnSync([
+			"lsappinfo",
+			"info",
+			"-only",
+			"bundleid",
+			asn,
+		]);
+		const m = res.stdout
+			.toString()
+			.match(/"CFBundleIdentifier"="([^"]+)"/);
+		return m?.[1] ?? null;
+	} catch {
+		return null;
+	}
+}
+
 export function getFrontApp(): Effect.Effect<FrontApp | null, never> {
 	return Effect.promise(async () => {
 		if (Date.now() - cache.at < CACHE_MS) return cache.app;
@@ -32,18 +60,19 @@ export function getFrontApp(): Effect.Effect<FrontApp | null, never> {
 			// osascript list format: `Safari, com.apple.Safari`
 			const commaIdx = out.indexOf(", ");
 			if (res.exitCode === 0 && commaIdx > 0) {
-				cache = {
-					at: Date.now(),
-					app: {
-						name: out.slice(0, commaIdx),
-						bundleId: out.slice(commaIdx + 2),
-					},
+				const app = {
+					name: out.slice(0, commaIdx),
+					bundleId: out.slice(commaIdx + 2),
 				};
+				cache = { at: Date.now(), app };
 			} else {
-				cache = { at: Date.now(), app: null };
+				// Do NOT cache failures: System Events intermittently answers
+				// with garbage (e.g. "loginwindow") — poisoning the cache made
+				// callers see null long after the transient blip passed.
+				cache = { at: 0, app: null };
 			}
 		} catch {
-			cache = { at: Date.now(), app: null };
+			cache = { at: 0, app: null };
 		}
 		return cache.app;
 	});

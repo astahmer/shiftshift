@@ -22,7 +22,7 @@ import {
 	saveSettings,
 	type Settings,
 } from "./settings";
-import { getFrontApp } from "./capture/frontApp";
+import { getFrontBundleIdSync } from "./capture/frontApp";
 
 type OverlayRPC = {
 	bun: {
@@ -259,15 +259,6 @@ const overlayWindow = new BrowserWindow({
 	titleBarStyle: "hidden",
 	hidden: true,
 	frame: { x: 0, y: 0, width: FULL_W, height: 104 },
-	// Raycast-style non-activating panel: takes key focus WITHOUT activating
-	// our (LSUIElement) app. The user's app keeps focus the whole time, so
-	// dismissing the palette never leaves the system with an active-but-
-	// windowless app — which used to beep on every keystroke until the user
-	// clicked somewhere.
-	styleMask: {
-		NonactivatingPanel: true,
-		UtilityWindow: true,
-	},
 });
 
 // Wire the standard Edit menu roles: WKWebView performs copy/paste/undo
@@ -350,23 +341,10 @@ export function initPalette(service: CaptureServiceApi): void {
 	deps = service;
 }
 
-/** The app that was frontmost when the palette opened — we hand focus back
- * to it on hide() so the system never ends up "active app with no windows"
- * (which makes every keystroke beep until the user clicks somewhere). */
-let focusDonor: string | null = null;
-function rememberFocusDonor(): void {
-	Effect.runPromise(getFrontApp())
-		.then((app) => {
-			focusDonor = app?.bundleId ?? null;
-		})
-		.catch(() => {});
-}
-
 /** Open the input palette centered and focused. */
 export function openInput(
 	initial: { text: string; app?: string | null } = { text: "" },
 ): void {
-	rememberFocusDonor();
 	setMode({
 		mode: "input",
 		status: currentStatus,
@@ -377,9 +355,9 @@ export function openInput(
 	visible = true;
 	applyHeight(104);
 	positionOnCursorDisplay(FULL_W, lastHeight || 104);
-	// show() orders front + makes key; with the NonactivatingPanel style mask
-	// macOS does NOT activate our app — the user's app stays frontmost
+	focusDonor = getFrontBundleIdSync();
 	overlayWindow.show();
+	overlayWindow.activate();
 }
 
 /** Brief confirmation toast (used for instant selection captures). */
@@ -399,34 +377,50 @@ export function openFlash(message: string): void {
 /** Fill the (already open) input with externally-grabbed text.
  * If the user already typed something, keep theirs and store ours silently. */
 export function fillInput(text: string, appLabel?: string): void {
-	rememberFocusDonor();
 	setMode({
 		mode: "input",
 		text,
 		app: appLabel,
 		status: currentStatus,
 	});
-	visible = true;
+	if (!focusDonor) focusDonor = getFrontBundleIdSync();
 	overlayWindow.show();
+	overlayWindow.activate();
+}
+
+/**
+ * Focus model: we deliberately ACTIVATE our window while the palette is
+ * open (old, reliable — typing always works), then hand focus back to the
+ * app that was frontmost when we opened. Donor is captured synchronously
+ * via lsappinfo (~20ms) BEFORE activation, so there's no race: at hide
+ * time WE are guaranteed active, and re-activating the donor is a real
+ * activation transition that AppKit handles by restoring its key window.
+ * (The NonactivatingPanel experiment failed: macOS never restores key to
+ * the donor after a panel goes away without an activation transition,
+ * leaving it frontmost-but-keyless with beeping keystrokes. And `open -b`
+ * no-ops when the target is already active — use an explicit activate.)
+ */
+let focusDonor: string | null = null;
+
+function restoreFocusToDonor(): void {
+	const donor = focusDonor;
+	focusDonor = null;
+	if (!donor || donor === "dev.shiftshift.app") return;
+	setTimeout(() => {
+		try {
+			Bun.spawn(
+				["osascript", "-e", `tell application id "${donor}" to activate`],
+				{ stdout: "ignore", stderr: "ignore" },
+			);
+		} catch {}
+	}, 40);
 }
 
 export function hide(): void {
 	visible = false;
 	lastFlash = null;
 	overlayWindow.hide();
-	const donor = focusDonor;
-	focusDonor = null;
-	if (donor && donor !== "dev.shiftshift.app") {
-		// Hand focus back to whatever the user was in. Without this, our
-		// LSUIElement app can stay the active application with zero windows
-		// after Escape — macOS then beeps on every keystroke until the user
-		// clicks somewhere (Raycast avoids this by returning focus too).
-		setTimeout(() => {
-			try {
-				Bun.spawn(["open", "-b", donor], { stdout: "ignore", stderr: "ignore" });
-			} catch {}
-		}, 60);
-	}
+	restoreFocusToDonor();
 }
 
 export function toggle(): void {
