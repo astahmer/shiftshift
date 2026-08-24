@@ -20,12 +20,29 @@ function start(): State {
 }
 
 describe("double-shift state machine", () => {
-	test("double tap within window triggers", () => {
+	test("double tap within window triggers (on second release)", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
 		s = step(s, UP, 1050, 350); // arms
-		const fired = step(s, DOWN, 1200, 350);
+		s = step(s, DOWN, 1200, 350); // CONFIRM — not fired yet
+		expect(s.triggered).toBe(false);
+		expect(s.phase).toBe("CONFIRM");
+		const fired = step(s, UP, 1260, 350); // quick release → fire
 		expect(fired.triggered).toBe(true);
+	});
+
+	test("second press held into a hold NEVER fires (capital/shortcut)", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		s = step(s, UP, 1050, 350); // armed
+		s = step(s, DOWN, 1200, 350); // CONFIRM
+		// user actually holds shift for shift+letter / a shortcut:
+		for (let t = 1210; t < 1500; t += 40) {
+			expect(step(s, DOWN, t, 350).triggered).toBe(false);
+		}
+		const up = step(s, UP, 1520, 350); // released after 320ms — a hold
+		expect(up.triggered).toBe(false);
+		expect(up.phase).toBe("IDLE");
 	});
 
 	test("single tap never triggers", () => {
@@ -58,11 +75,14 @@ describe("double-shift state machine", () => {
 		let s = start();
 		s = step(s, DOWN, 1000, 350);
 		s = step(s, UP, 1050, 350);
-		s = step(s, DOWN, 1200, 350); // fires, cooldown until 1600
+		s = step(s, DOWN, 1200, 350); // CONFIRM
+		s = step(s, UP, 1250, 350); // fires, cooldown until 1650
 		expect(s.triggered).toBe(true);
 		// another full double-tap inside the cooldown window
-		let t = step(s, UP, 1250, 350);
-		t = step(t, DOWN, 1400, 350);
+		let t = step(s, DOWN, 1350, 350);
+		t = step(t, UP, 1400, 350);
+		t = step(t, DOWN, 1450, 350);
+		t = step(t, UP, 1500, 350);
 		expect(t.triggered).toBe(false);
 	});
 
@@ -72,7 +92,8 @@ describe("double-shift state machine", () => {
 		// otherDown=false (it simply isn't counted)
 		s = step(s, DOWN, 1000, 350);
 		s = step(s, UP, 1050, 350);
-		expect(step(s, DOWN, 1200, 350).triggered).toBe(true);
+		s = step(s, DOWN, 1200, 350);
+		expect(step(s, UP, 1250, 350).triggered).toBe(true);
 	});
 
 	test("cmd+shift shortcut frozen: cannot arm or fire", () => {
@@ -127,11 +148,22 @@ describe("double-shift state machine", () => {
 		expect(fired.triggered).toBe(false);
 	});
 
+	test("typing during CONFIRM cancels the gesture", () => {
+		let s = start();
+		s = step(s, DOWN, 1000, 350);
+		s = step(s, UP, 1050, 350); // armed
+		s = step(s, { ...DOWN, typingRecently: true }, 1200, 350); // letter struck
+		expect(s.phase).toBe("IDLE");
+		const up = step(s, { ...UP, typingRecently: true }, 1250, 350);
+		expect(up.triggered).toBe(false);
+	});
+
 	test("clean double-tap with quiet keyboard still fires", () => {
 		let s = start();
 		s = step(s, { ...DOWN, typingRecently: false }, 1000, 350);
 		s = step(s, { ...UP, typingRecently: false }, 1050, 350);
-		const fired = step(s, { ...DOWN, typingRecently: false }, 1200, 350);
+		s = step(s, { ...DOWN, typingRecently: false }, 1200, 350);
+		const fired = step(s, { ...UP, typingRecently: false }, 1260, 350);
 		expect(fired.triggered).toBe(true);
 	});
 });

@@ -6,6 +6,12 @@
  * Requires the Accessibility permission. We check with AXIsProcessTrusted()
  * and report `granted:false` so the UI can hint instead of silently failing.
  * Faster than spawning osascript (~50ms vs ~250ms) and no stderr noise.
+ *
+ * Fallback: some apps (Ghostty, notably) FILTER synthetic keyboard chords
+ * — Cmd+C never reaches them, verified empirically — while their Edit→Copy
+ * NSMenu target-action still fires from an AX menu click. So when the
+ * clipboard didn't change after the chord, we click the app's own Copy
+ * menu item before giving up.
  */
 import { dlopen, FFIType } from "bun:ffi";
 import { Effect } from "effect";
@@ -91,6 +97,55 @@ function sendCmdC(): void {
 	cg.CFRelease(up);
 }
 
+/**
+ * Click the frontmost app's Edit→Copy menu item via System Events.
+ *
+ * Goes through NSMenu's target-action, NOT the key-event pipeline, so apps
+ * that drop synthetic key chords (Ghostty) still copy. Menu titles are
+ * matched against common localizations, falling back to positional index 3
+ * (Apple=1, app=2, File=3, Edit=4).
+ */
+function clickCopyMenuItem(): boolean {
+	const names = ["Edit", "Édition", "Bearbeiten", "Editar", "Modifica", "编辑"];
+	const quoted = names.map((n) => `"${n}"`).join(", ");
+	const script = `
+set done to false
+tell application "System Events"
+	set fp to first application process whose frontmost is true
+	set mb to menu bar 1 of fp
+	repeat with itemName in {${quoted}}
+		try
+			click menu item "Copy" of menu 1 of menu bar item itemName of mb
+			set done to true
+			exit repeat
+		end try
+	end repeat
+	if not done then
+		try
+			click menu item "Copier" of menu 1 of menu bar item 3 of mb
+			set done to true
+		end try
+	end if
+	if not done then
+		try
+			click menu item "Copy" of menu 1 of menu bar item 3 of mb
+			set done to true
+		end try
+	end if
+end tell
+return done as string`;
+	try {
+		const res = Bun.spawnSync(["osascript", "-e", script], {
+			timeout: 3000,
+			stdout: "pipe",
+			stderr: "ignore",
+		});
+		return res.stdout.toString().trim() === "true";
+	} catch {
+		return false;
+	}
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export interface GrabResult {
@@ -121,14 +176,27 @@ export function grabSelection(): Effect.Effect<GrabResult, never> {
 		sendCmdC();
 		const deadline = Date.now() + GRAB_TIMEOUT_MS;
 		let after = before;
+		let usedMenuFallback = false;
 		while (Date.now() < deadline) {
 			await sleep(POLL_MS);
 			after = Utils.clipboardReadText();
 			if (after !== null && after !== before) break;
 		}
+		if (!(after !== null && after !== before)) {
+			// Ghostty-style app: chord filtered — go through its own Copy menu
+			usedMenuFallback = clickCopyMenuItem();
+			if (usedMenuFallback) {
+				const menuDeadline = Date.now() + GRAB_TIMEOUT_MS;
+				while (Date.now() < menuDeadline) {
+					await sleep(POLL_MS);
+					after = Utils.clipboardReadText();
+					if (after !== null && after !== before) break;
+				}
+			}
+		}
 		console.log(
 			`[shiftshift] grab: after=${after ? after.length : "null"} chars ` +
-				`(changed=${after !== before})`,
+				`(changed=${after !== before}, menuFallback=${usedMenuFallback})`,
 		);
 		if (after !== null && after.length > 0 && after !== before) {
 			setTimeout(() => {

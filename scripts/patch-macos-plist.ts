@@ -101,6 +101,15 @@ function patchApp(appPath: string): boolean {
 	]);
 	Bun.spawnSync(["mkdir", "-p", "/tmp/shiftshift-cottontail-scratch"]);
 
+	// accessory app: no Dock icon, no cmd-tab entry. The palette is
+	// summoned via double-shift / shift CLI; windows still work normally.
+	Bun.spawnSync([
+		PLISTBUDGET,
+		"-c",
+		"Add :LSUIElement bool true",
+		plist,
+	]);
+
 	// register the shiftshift:// URL scheme (external capture hook)
 	const hasScheme = (() => {
 		const p = Bun.spawnSync([

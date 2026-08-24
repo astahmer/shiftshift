@@ -6,11 +6,18 @@
  * one call per tick.
  *
  * State machine (pure, unit-tested in doubleShift.test.ts):
- *   idle → tap1(press) → wait(release) → tap2(press within window) → TRIGGER
+ *   idle → tap1(press) → wait(release) → tap2(press) → wait(release) → TRIGGER
  * Presses/releases while ANY other modifier is held cancel the gesture
  * entirely — otherwise Cmd+Shift shortcuts create synthetic transitions.
  * Ordinary TYPING also cancels: if a non-modifier key was struck recently,
  * shift taps are capital-letter usage, never an invocation.
+ *
+ * The second press does NOT fire on press-detection: it enters CONFIRM and
+ * only fires if RELEASED within MAX_TAP_HOLD_MS. A "tap" that turns into
+ * a hold (the user actually wanted shift+letter or a shortcut) therefore
+ * cancels instead of spawning the palette — this killed the last class of
+ * false spawns (forensics in /tmp/shiftshift-triggers.log showed fires on
+ * holds of ~200ms that sampled just under the old threshold).
  */
 import { dlopen, FFIType } from "bun:ffi";
 
@@ -109,12 +116,15 @@ export interface DoubleShiftOptions {
  * Pure transition step, exported for tests.
  *
  * Semantics: every clean shift RELEASE arms a window; the next clean PRESS
- * inside it fires. Long holds (>MAX_TAP_HOLD_MS) never arm — selection and
- * shortcut usage is hold-based, not tap-based. While ctrl/alt/cmd are held
- * the state is frozen: modifier shortcuts can never arm, fire, or fake a
- * release. A post-trigger cooldown prevents chain-firing.
+ * inside it enters CONFIRM, and the gesture FIRES only when that second
+ * press RELEASES within MAX_TAP_HOLD_MS — a second "tap" that turns into
+ * a hold (shift+letter, shortcut) cancels instead. Long first holds
+ * (>MAX_TAP_HOLD_MS) never arm — selection and shortcut usage is hold-based,
+ * not tap-based. While ctrl/alt/cmd are held the state is frozen: modifier
+ * shortcuts can never arm, fire, or fake a release. A post-trigger cooldown
+ * prevents chain-firing. A post-trigger cooldown prevents chain-firing.
  */
-export type Phase = "IDLE" | "PRESSED" | "ARMED";
+export type Phase = "IDLE" | "PRESSED" | "ARMED" | "CONFIRM";
 
 /** Minimum press duration for a shift edge to count as a real tap. */
 const MIN_TAP_HOLD_MS = 30;
@@ -147,16 +157,19 @@ export function step(
 		return { ...state, phase: "IDLE", triggered: false };
 
 	if (flags.shiftDown) {
+		// hold the CONFIRM pose while the second tap is still down; firing
+		// waits for its release so holds can be told apart from taps
+		if (state.phase === "CONFIRM") return { ...state, triggered: false };
 		if (
 			state.phase === "ARMED" &&
 			now - state.lastReleaseAt <= windowMs
 		) {
 			return {
-				phase: "IDLE",
+				phase: "CONFIRM",
 				lastReleaseAt: state.lastReleaseAt,
 				pressStartedAt: now,
-				cooldownUntil: now + TRIGGER_COOLDOWN_MS,
-				triggered: true,
+				cooldownUntil: state.cooldownUntil,
+				triggered: false,
 			};
 		}
 		return {
@@ -178,6 +191,21 @@ export function step(
 			pressStartedAt: state.pressStartedAt,
 			cooldownUntil: state.cooldownUntil,
 			triggered: false,
+		};
+	}
+	if (state.phase === "CONFIRM") {
+		const held = now - state.pressStartedAt;
+		if (held < MIN_TAP_HOLD_MS || held > MAX_TAP_HOLD_MS) {
+			// released too slow — that was a hold (capital / shortcut start),
+			// never an invocation
+			return { ...state, phase: "IDLE", triggered: false };
+		}
+		return {
+			phase: "IDLE",
+			lastReleaseAt: now,
+			pressStartedAt: state.pressStartedAt,
+			cooldownUntil: now + TRIGGER_COOLDOWN_MS,
+			triggered: true,
 		};
 	}
 	return { ...state, triggered: false };
