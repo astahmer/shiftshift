@@ -31,25 +31,49 @@ echo "[install] installing to $INSTALL_DIR"
 rm -rf "$INSTALL_DIR"
 cp -R build/stable-macos-arm64/shiftshift.app "$INSTALL_DIR"
 
-# Boot once so the bundle lays down its runtime scratch (.cottontail-tmp),
-# then quit, clean + RE-SIGN, and relaunch into a properly sealed state.
-# (Signing before first boot is pointless — the first run breaks the seal,
-# which silently kills Accessibility/TCC matching.)
-echo "[install] first boot (scratch creation)…"
+# Boot once so the launcher UNBUNDLES itself: it extracts the runtime into
+# Contents/MacOS/, unpacks Resources/app, REPLACES Info.plist (wiping any
+# keys we patched in) and deletes the tar.zst. Only AFTER that settles do
+# we quit it and patch + sign — anything done earlier is thrown away by
+# this first boot, which is exactly why previous installs silently lost
+# their Accessibility identity.
+# Kill any RESIDENT instance first — otherwise `open` just activates the
+# old process (same bundle id) and the freshly-copied bundle never boots,
+# so self-extraction never happens and we time out below.
+pkill -9 -f "Applications/shiftshift.app" || true
+sleep 1
+
+echo "[install] first boot (self-extraction)…"
 open "$INSTALL_DIR"
-sleep 5
+MACOS_DIR="$INSTALL_DIR/Contents/MacOS"
+RES_DIR="$INSTALL_DIR/Contents/Resources"
+extracted=false
+for i in $(seq 1 120); do
+	if [[ -x "$MACOS_DIR/cottontail" && -f "$RES_DIR/main.js" \
+		&& ! -f "$RES_DIR"/*.tar.zst ]]; then
+		extracted=true
+		break
+	fi
+	sleep 1
+done
+if [[ "$extracted" != true ]]; then
+	echo "[install] ERROR: first boot never finished self-extraction" \
+		"(no MacOS/cottontail after 120s)"
+	exit 1
+fi
+sleep 2 # let it settle
 pkill -9 -f "shiftshift.app" || true
-sleep 3
-pkill -9 -f cottontail || true
+sleep 2
+pkill -9 -f "MacOS/cottontail" || true
 sleep 1
 
 echo "[install] cleaning scratch + signing installed app…"
 # Run the SAME patcher used for build/ (Retina plist, scheme, and the full
 # identity-fixing sign sequence) against the INSTALLED copy. A plain
-# `codesign --deep` here would re-sign the nested cottontail runtime as
-# identifier "cottontail", which never matches the Accessibility grant
-# recorded for dev.shiftshift.app — selection capture silently dead.
-rm -rf "$INSTALL_DIR/Contents/MacOS/.cottontail-tmp"
+# `codesign --deep` here would leave the extracted cottontail runtime as
+# identifier "cottontail-<hash>", which never matches the Accessibility
+# grant recorded for dev.shiftshift.app — selection capture silently dead.
+rm -rf "$MACOS_DIR/.cottontail-tmp"
 bun scripts/patch-macos-plist.ts "$INSTALL_DIR"
 
 if ! codesign --verify --strict "$INSTALL_DIR" >/dev/null 2>&1; then
@@ -60,8 +84,14 @@ fi
 echo "[install] seal verified"
 
 # sanity: the nested runtime MUST carry the bundle identity or TCC will
-# evaluate AXIsProcessTrusted() against "cottontail" and deny every grab
-INNER_ID=$(codesign -dv "$INSTALL_DIR/Contents/MacOS/cottontail" 2>&1 | awk -F= '/^Identifier=/{print $2}')
+# evaluate AXIsProcessTrusted() against "cottontail-<hash>" and deny every
+# grab. Guarded so a missing binary fails LOUDLY (set -e would otherwise
+# exit silently inside the command substitution).
+INNER_ID=$(codesign -dv "$MACOS_DIR/cottontail" 2>&1 | awk -F= '/^Identifier=/{print $2}') || true
+if [[ -z "$INNER_ID" ]]; then
+	echo "[install] ERROR: $MACOS_DIR/cottontail missing or unsigned"
+	exit 1
+fi
 if [[ "$INNER_ID" != "dev.shiftshift.app" ]]; then
 	echo "[install] ERROR: nested runtime identifier is '$INNER_ID' (expected dev.shiftshift.app)"
 	exit 1
@@ -79,6 +109,16 @@ if [[ -d "/Applications/shiftshift.app" ]]; then
 	rm -rf "/Applications/shiftshift.app" 2>/dev/null || \
 		osascript -e 'tell application "Finder" to delete POSIX file "/Applications/shiftshift.app"' >/dev/null 2>&1 || \
 		echo "[install] NOTE: could not remove /Applications/shiftshift.app (App Management) — delete it manually"
+fi
+
+# Post-boot integrity check: second boots must NOT rewrite the bundle
+# (they skip extraction when version.json matches). If the seal broke
+# again here, every future rebuild would need a fresh grant — fail loud.
+sleep 4
+if ! codesign --verify --strict "$INSTALL_DIR" >/dev/null 2>&1; then
+	echo "[install] WARNING: seal invalidated by relaunch (bundle rewrote itself?)"
+else
+	echo "[install] seal intact after relaunch ✓"
 fi
 
 # Register as login item so the app is ALWAYS resident — cold start then
