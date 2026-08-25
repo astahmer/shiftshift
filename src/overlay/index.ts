@@ -63,6 +63,12 @@ window.addEventListener("unhandledrejection", (e) =>
 import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 import { fuzzyScore } from "../lib/fuzzy";
 import { expandTemplate } from "../lib/templateVars";
+import {
+	THEMES,
+	normalizeTheme,
+	siblingTheme,
+	type ThemeId,
+} from "../themes";
 
 export interface CaptureItemDTO {
 	id: string;
@@ -77,7 +83,7 @@ export interface CaptureItemDTO {
 
 interface SettingsDTO {
 	clipboardWatch: boolean;
-	theme: "dark" | "light";
+	theme: ThemeId;
 	selectionMode: "confirm" | "instant";
 	stayOpenOnCopy: boolean;
 	autoPasteBack: boolean;
@@ -174,11 +180,22 @@ let suggestionIdx = -1;
 let activeSuggestions: Array<{ cmd: string; desc: string; run?: () => void }> = [];
 
 // Theme commands are presented as a TOGGLE: typing /light suggests /dark
-// (and vice versa) — suggesting what you already typed is useless.
+// (and vice versa) — suggesting what you already typed is useless. Each
+// applies the light/dark sibling of the CURRENT theme (same family when the
+// theme has one). Full theme picking lives under /theme <id>.
 const THEME_TOGGLE: Record<string, string> = {
 	"/light": "/dark",
 	"/dark": "/light",
 };
+
+function currentTheme(): ThemeId {
+	return normalizeTheme(document.documentElement.dataset.theme);
+}
+
+const THEME_COMMANDS = THEMES.map((t) => ({
+	cmd: `/theme ${t.id}`,
+	desc: `${t.label} · ${t.mode}`,
+}));
 
 function suggestionsFor(q: string): Array<{
 	cmd: string;
@@ -187,8 +204,8 @@ function suggestionsFor(q: string): Array<{
 }> {
 	const query = q.toLowerCase().trim();
 	const toggle = THEME_TOGGLE[query];
-	if (toggle) return COMMANDS.filter((c) => c.cmd === toggle);
-	return COMMANDS.filter((c) => c.cmd.startsWith(query));
+	if (toggle) return allCommands().filter((c) => c.cmd === toggle);
+	return allCommands().filter((c) => c.cmd.startsWith(query));
 }
 
 const rpc = Electroview.defineRPC<OverlayRPC>({
@@ -218,6 +235,13 @@ const rpc = Electroview.defineRPC<OverlayRPC>({
 });
 
 new Electroview({ rpc });
+
+// Apply the persisted theme immediately — the webview loads once per app
+// boot, long before the first openSettings() call.
+void rpc.request
+	.getSettings({})
+	.then(({ settings }) => applyThemeInstant(normalizeTheme(settings.theme)))
+	.catch(() => {});
 
 // --- elements ---------------------------------------------------------------
 
@@ -465,7 +489,7 @@ function setSelectionAtEnd(el: HTMLInputElement): void {
 	el.setSelectionRange(el.value.length, el.value.length);
 }
 
-function applyThemeInstant(theme: "dark" | "light"): void {
+function applyThemeInstant(theme: ThemeId): void {
 	document.documentElement.dataset.theme = theme;
 }
 
@@ -486,8 +510,8 @@ gearBtn.addEventListener("click", () => {
 
 // --- command suggestions ----------------------------------------------------
 
-async function applyTheme(theme: "dark" | "light"): Promise<void> {
-	document.documentElement.dataset.theme = theme;
+async function applyTheme(theme: ThemeId): Promise<void> {
+	applyThemeInstant(theme);
 	const { settings } = await rpc.request.getSettings({});
 	await rpc.request.saveSettings({
 		settings: { ...settings, theme },
@@ -496,8 +520,20 @@ async function applyTheme(theme: "dark" | "light"): Promise<void> {
 }
 
 const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
-	{ cmd: "/light", desc: "switch to light theme", run: () => void applyTheme("light") },
-	{ cmd: "/dark", desc: "switch to dark theme", run: () => void applyTheme("dark") },
+	{
+		cmd: "/light",
+		desc: "switch to light theme",
+		run: () => void applyTheme(siblingTheme(currentTheme(), "light")),
+	},
+	{
+		cmd: "/dark",
+		desc: "switch to dark theme",
+		run: () => void applyTheme(siblingTheme(currentTheme(), "dark")),
+	},
+	...THEME_COMMANDS.map((t) => ({
+		...t,
+		run: () => void applyTheme(normalizeTheme(t.cmd.slice("/theme ".length))),
+	})),
 	{
 		cmd: "/todo ",
 		desc: "save the rest as a todo",
@@ -511,6 +547,10 @@ const COMMANDS: Array<{ cmd: string; desc: string; run: () => void }> = [
 		run: () => renderCommands(COMMANDS, HELP_EXTRA),
 	},
 ];
+
+function allCommands(): Array<{ cmd: string; desc: string; run?: () => void }> {
+	return COMMANDS;
+}
 
 const HELP_EXTRA = [
 	"queue mode (⌘L): overlay stays open;",
@@ -607,8 +647,9 @@ function runSelectedSuggestion(): boolean {
 
 async function openSettings(): Promise<void> {
 	const { settings } = await rpc.request.getSettings({});
-	applyThemeInstant(settings.theme);
-	setTheme.value = settings.theme;
+	const theme = normalizeTheme(settings.theme);
+	applyThemeInstant(theme);
+	setTheme.value = theme;
 	setSelection.value = settings.selectionMode;
 	setClipboard.checked = settings.clipboardWatch;
 	setBackend.value = settings.backend;
@@ -651,7 +692,7 @@ document.getElementById("set-save")!.addEventListener("click", async () => {
 	const backend = setBackend.value as SettingsDTO["backend"];
 	await rpc.request.saveSettings({
 		settings: {
-			theme: setTheme.value as "dark" | "light",
+			theme: normalizeTheme(setTheme.value),
 			selectionMode: setSelection.value as "confirm" | "instant",
 			clipboardWatch: setClipboard.checked,
 			stayOpenOnCopy: setStayOpen.checked,

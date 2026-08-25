@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import { Effect } from "effect";
 import { makeLocalStore } from "./local";
 
@@ -53,6 +54,51 @@ describe("local store", () => {
 		const rows = await Effect.runPromise(store.list());
 		expect(rows.map((r) => r.text)).toEqual(["after unsub"]);
 		expect(notified).toBe(1); // remove (put happened after unsub)
+	});
+
+	test("legacy schema (rank DEFAULT 0): repair + new puts stay unranked", () => {
+		const dir = mkdtempSync(join(tmpdir(), "shiftshift-test-legacy-"));
+		const dbPath = join(dir, "test.db");
+
+		// Simulate a DB created by the old migration: `rank REAL` was later
+		// re-added by an old build as `rank INTEGER DEFAULT 0`.
+		const legacy = new Database(dbPath);
+		legacy.exec(`
+			CREATE TABLE captures (
+				id TEXT PRIMARY KEY,
+				kind TEXT NOT NULL,
+				text TEXT NOT NULL,
+				source TEXT NOT NULL,
+				app TEXT,
+				created_at INTEGER NOT NULL
+			);
+			ALTER TABLE captures ADD COLUMN pinned INTEGER DEFAULT 0;
+			ALTER TABLE captures ADD COLUMN done INTEGER DEFAULT 0;
+			ALTER TABLE captures ADD COLUMN rank INTEGER DEFAULT 0;
+			INSERT INTO captures (id, kind, text, source, app, created_at)
+			VALUES ('old-tid', 'note', 'old capture', 'typed', null, 1000000);
+		`);
+		legacy.close();
+
+		const store = makeLocalStore(dbPath);
+
+		// Boot repair: the only way rank could be 0 is the old DEFAULT, so it's
+		// reset to "unranked".
+		const raw = new Database(dbPath).query(
+			"SELECT rank FROM captures WHERE id = 'old-tid'",
+		);
+		expect(raw.get()).toEqual({ rank: null });
+
+		// New inserts must write rank explicitly as NULL — an omitted column
+		// would inherit DEFAULT 0 and sort below every unranked item.
+		Effect.runPromise(store.put({ text: "new capture", source: "typed" }));
+		const rows = Array.from(
+			new Database(dbPath).query("SELECT text, rank FROM captures") as Iterable<{
+				text: string;
+				rank: number | null;
+			}>,
+		);
+		expect(rows.find((r) => r.text === "new capture")?.rank).toBeNull();
 	});
 
 	test("list filters by query", async () => {

@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_THEME, normalizeTheme, type ThemeId } from "./themes";
 
 export interface AtprotoSettings {
 	pdsUrl: string;
@@ -23,8 +24,9 @@ export interface Settings {
 	 *  - "instant": saved immediately with a toast.
 	 */
 	selectionMode: "confirm" | "instant";
-	/** UI theme. */
-	theme: "dark" | "light";
+	/** UI theme (see src/themes.ts). Legacy "dark"/"light" values are
+	 *  normalized to real theme ids on load. */
+	theme: ThemeId;
 	/** Copy-out leaves the overlay open for queue processing (Cmd+L). */
 	stayOpenOnCopy: boolean;
 	/** Simulate Cmd+V into the previous app after copy-out. */
@@ -50,7 +52,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
 	clipboardWatch: true,
 	selectionMode: "confirm",
-	theme: "dark",
+	theme: DEFAULT_THEME,
 	stayOpenOnCopy: false,
 	autoPasteBack: false,
 	backend: "local",
@@ -61,10 +63,10 @@ export function settingsPath(base?: string): string {
 }
 
 export function loadSettings(path = settingsPath()): Settings {
-	if (!existsSync(path)) return { ...DEFAULT_SETTINGS };
+	if (!existsSync(path)) return { ...DEFAULT_SETTINGS, theme: DEFAULT_THEME };
 	try {
 		const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<Settings>;
-		return { ...DEFAULT_SETTINGS, ...parsed };
+		return { ...DEFAULT_SETTINGS, ...parsed, theme: normalizeTheme(parsed.theme) };
 	} catch (e) {
 		console.error("[shiftshift] failed to read settings, using defaults:", e);
 		return { ...DEFAULT_SETTINGS };

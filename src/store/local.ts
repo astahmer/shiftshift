@@ -54,9 +54,13 @@ export function makeLocalStore(dbPath: string = defaultDbPath()): Store {
 	// as "unranked" again.
 	db.exec("UPDATE captures SET rank = NULL WHERE rank = 0");
 
+	// rank is written EXPLICITLY as NULL: DBs migrated from the old schema
+	// carry `rank INTEGER DEFAULT 0`, and an omitted column would pick up that
+	// default — rank 0 sorts below every unranked item (createdAt/1000 ≈ 1.7e6),
+	// burying new captures at the bottom of the list.
 	const insert = db.prepare(
-		`INSERT INTO captures (id, kind, text, source, app, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO captures (id, kind, text, source, app, created_at, rank)
+		 VALUES (?, ?, ?, ?, ?, ?, NULL)`,
 	);
 	const COLS =
 		"id, kind, text, source, app, created_at AS createdAt, COALESCE(pinned, 0) AS pinned, COALESCE(done, 0) AS done, rank";

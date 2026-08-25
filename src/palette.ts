@@ -302,21 +302,46 @@ try {
 	/* best-effort */
 }
 
-/** Center the window on the display the cursor is currently on. */
-function positionOnCursorDisplay(width: number, height: number): void {
+/** Display rects we position against (subset of Electrobun's Display). */
+interface DisplayRects {
+	bounds: { x: number; y: number; width: number; height: number };
+	workArea: { x: number; y: number; width: number; height: number };
+}
+
+/** Display under the cursor, or the primary display as fallback. */
+function displayForCursor(): DisplayRects | null {
 	const cursor = Screen.getCursorScreenPoint();
 	const displays = Screen.getAllDisplays();
-	const display =
+	return (
 		displays.find(
 			(d) =>
 				cursor.x >= d.bounds.x &&
 				cursor.x < d.bounds.x + d.bounds.width &&
 				cursor.y >= d.bounds.y &&
 				cursor.y < d.bounds.y + d.bounds.height,
-		) ?? Screen.getPrimaryDisplay();
-	const b = display.bounds;
-	const x = Math.round(b.x + (b.width - width) / 2);
-	const y = Math.round(b.y + Math.max(120, (b.height - height) / 3));
+		) ?? Screen.getPrimaryDisplay() ?? null
+	);
+}
+
+/** Usable area (excludes menu bar / Dock); falls back to full bounds. */
+function usableArea(display: DisplayRects): DisplayRects["bounds"] {
+	return display.workArea && display.workArea.width > 0
+		? display.workArea
+		: display.bounds;
+}
+
+/** The display the palette was last positioned on — height changes
+	 * re-center within the same display instead of jumping to the cursor. */
+let anchorDisplay: DisplayRects | null = null;
+
+/** Center the window on the display under the cursor. */
+function positionCentered(width: number, height: number): void {
+	const display = displayForCursor();
+	if (!display) return;
+	anchorDisplay = display;
+	const area = usableArea(display);
+	const x = Math.round(area.x + (area.width - width) / 2);
+	const y = Math.round(area.y + Math.max(0, (area.height - height) / 2));
 	overlayWindow.setPosition(x, y);
 }
 
@@ -325,6 +350,16 @@ function applyHeight(h: number): void {
 	if (h === lastHeight) return;
 	lastHeight = h;
 	overlayWindow.setSize(FULL_W, h);
+	// The palette opens at a provisional height (input only) and grows once
+	// the webview renders its rows. Re-center on the anchored display so the
+	// growth splits evenly instead of stretching the window downward.
+	if (visible && anchorDisplay) {
+		const area = usableArea(anchorDisplay);
+		overlayWindow.setPosition(
+			Math.round(area.x + (area.width - FULL_W) / 2),
+			Math.round(area.y + Math.max(0, (area.height - h) / 2)),
+		);
+	}
 }
 
 export function isOpen(): boolean {
@@ -354,7 +389,7 @@ export function openInput(
 	});
 	visible = true;
 	applyHeight(104);
-	positionOnCursorDisplay(FULL_W, lastHeight || 104);
+	positionCentered(FULL_W, lastHeight || 104);
 	focusDonor = getFrontBundleIdSync();
 	overlayWindow.show();
 	overlayWindow.activate();
@@ -366,7 +401,7 @@ export function openFlash(message: string): void {
 	visible = true;
 	lastFlash = message;
 	applyHeight(64);
-	positionOnCursorDisplay(FULL_W, 64);
+	positionCentered(FULL_W, 64);
 	overlayWindow.showInactive();
 	if (flashTimer) clearTimeout(flashTimer);
 	flashTimer = setTimeout(() => {
