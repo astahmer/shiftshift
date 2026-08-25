@@ -1,6 +1,7 @@
 /* Theme variable sets — one block per id in src/themes.ts. Every block MUST
  * define the full set: --panel --line --row-selected --text --muted --faint
- * --accent --good --bad --input-bg --btn-bg --btn-bg-hover --shadow.
+ * --accent --good --bad --on-accent --input-bg --btn-bg --btn-bg-hover
+ * --shadow. (--on-accent = readable text color on top of --accent fills.)
  * The default (:root) doubles as tokyo-night so the pre-settings paint is
  * already themed. */
 
@@ -15,6 +16,7 @@ html[data-theme="tokyo-night"] {
 	--accent: #8b7bd8;
 	--good: #9ece6a;
 	--bad: #f7768e;
+	--on-accent: #181824;
 	--input-bg: rgba(255, 255, 255, 0.045);
 	--btn-bg: rgba(255, 255, 255, 0.07);
 	--btn-bg-hover: rgba(255, 255, 255, 0.14);
@@ -31,6 +33,7 @@ html[data-theme="tokyo-light"] {
 	--accent: #2e7de9;
 	--good: #387068;
 	--bad: #c64343;
+	--on-accent: #1a1b26;
 	--input-bg: rgba(22, 24, 35, 0.05);
 	--btn-bg: rgba(22, 24, 35, 0.06);
 	--btn-bg-hover: rgba(22, 24, 35, 0.11);
@@ -47,6 +50,7 @@ html[data-theme="vscode-dark"] {
 	--accent: #0e639c;
 	--good: #89d185;
 	--bad: #f48771;
+	--on-accent: #ffffff;
 	--input-bg: rgba(255, 255, 255, 0.05);
 	--btn-bg: rgba(255, 255, 255, 0.08);
 	--btn-bg-hover: rgba(255, 255, 255, 0.15);
@@ -63,6 +67,7 @@ html[data-theme="vscode-light"] {
 	--accent: #005fb8;
 	--good: #388a34;
 	--bad: #e51400;
+	--on-accent: #ffffff;
 	--input-bg: rgba(0, 0, 0, 0.04);
 	--btn-bg: rgba(0, 0, 0, 0.05);
 	--btn-bg-hover: rgba(0, 0, 0, 0.1);
@@ -79,6 +84,7 @@ html[data-theme="github-dark"] {
 	--accent: #2f81f7;
 	--good: #3fb950;
 	--bad: #f85149;
+	--on-accent: #ffffff;
 	--input-bg: rgba(240, 246, 252, 0.05);
 	--btn-bg: rgba(240, 246, 252, 0.08);
 	--btn-bg-hover: rgba(240, 246, 252, 0.16);
@@ -95,6 +101,7 @@ html[data-theme="github-light"] {
 	--accent: #0969da;
 	--good: #1a7f37;
 	--bad: #cf222e;
+	--on-accent: #ffffff;
 	--input-bg: rgba(31, 35, 40, 0.04);
 	--btn-bg: rgba(31, 35, 40, 0.05);
 	--btn-bg-hover: rgba(31, 35, 40, 0.1);
@@ -111,6 +118,7 @@ html[data-theme="catppuccin-mocha"] {
 	--accent: #cba6f7;
 	--good: #a6e3a1;
 	--bad: #f38ba8;
+	--on-accent: #1e1e2e;
 	--input-bg: rgba(205, 214, 244, 0.05);
 	--btn-bg: rgba(205, 214, 244, 0.08);
 	--btn-bg-hover: rgba(205, 214, 244, 0.15);
@@ -127,10 +135,147 @@ html[data-theme="catppuccin-latte"] {
 	--accent: #8839ef;
 	--good: #40a02b;
 	--bad: #d20f39;
+	--on-accent: #ffffff;
 	--input-bg: rgba(76, 79, 105, 0.05);
 	--btn-bg: rgba(76, 79, 105, 0.07);
 	--btn-bg-hover: rgba(76, 79, 105, 0.13);
 	--shadow: 0 10px 40px rgba(172, 176, 190, 0.35);
+}
+
+html[data-theme="dracula"] {
+	--panel: rgba(40, 42, 54, 0.98);
+	--line: rgba(248, 248, 242, 0.1);
+	--row-selected: rgba(189, 147, 249, 0.18);
+	--text: #f8f8f2;
+	--muted: #8f97bd;
+	--faint: #6272a4;
+	--accent: #bd93f9;
+	--good: #50fa7b;
+	--bad: #ff5555;
+	--on-accent: #282a36;
+	--input-bg: rgba(248, 248, 242, 0.05);
+	--btn-bg: rgba(248, 248, 242, 0.08);
+	--btn-bg-hover: rgba(248, 248, 242, 0.15);
+	--shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="nord"] {
+	--panel: rgba(46, 52, 64, 0.98);
+	--line: rgba(236, 239, 244, 0.12);
+	--row-selected: rgba(136, 192, 208, 0.2);
+	--text: #eceff4;
+	--muted: #a7b1c9;
+	--faint: #616e88;
+	--accent: #88c0d0;
+	--good: #a3be8c;
+	--bad: #bf616a;
+	--on-accent: #2e3440;
+	--input-bg: rgba(236, 239, 244, 0.06);
+	--btn-bg: rgba(236, 239, 244, 0.09);
+	--btn-bg-hover: rgba(236, 239, 244, 0.16);
+	--shadow: 0 14px 44px rgba(46, 52, 64, 0.55);
+}
+
+html[data-theme="one-dark"] {
+	--panel: rgba(40, 44, 52, 0.98);
+	--line: rgba(171, 178, 191, 0.12);
+	--row-selected: rgba(97, 175, 239, 0.15);
+	--text: #d7dae0;
+	--muted: #9da5b4;
+	--faint: #5c6370;
+	--accent: #61afef;
+	--good: #98c379;
+	--bad: #e06c75;
+	--on-accent: #282c34;
+	--input-bg: rgba(171, 178, 191, 0.06);
+	--btn-bg: rgba(171, 178, 191, 0.09);
+	--btn-bg-hover: rgba(171, 178, 191, 0.16);
+	--shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="gruvbox-dark"] {
+	--panel: rgba(40, 40, 40, 0.98);
+	--line: rgba(235, 219, 178, 0.12);
+	--row-selected: rgba(250, 189, 47, 0.14);
+	--text: #ebdbb2;
+	--muted: #bdae93;
+	--faint: #928374;
+	--accent: #fabd2f;
+	--good: #b8bb26;
+	--bad: #fb4934;
+	--on-accent: #282828;
+	--input-bg: rgba(235, 219, 178, 0.06);
+	--btn-bg: rgba(235, 219, 178, 0.09);
+	--btn-bg-hover: rgba(235, 219, 178, 0.16);
+	--shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="rose-pine"] {
+	--panel: rgba(25, 23, 36, 0.98);
+	--line: rgba(224, 222, 244, 0.09);
+	--row-selected: rgba(196, 167, 231, 0.16);
+	--text: #e0def4;
+	--muted: #908caa;
+	--faint: #6e6a86;
+	--accent: #c4a7e7;
+	--good: #9ccfd8;
+	--bad: #eb6f92;
+	--on-accent: #191724;
+	--input-bg: rgba(224, 222, 244, 0.05);
+	--btn-bg: rgba(224, 222, 244, 0.08);
+	--btn-bg-hover: rgba(224, 222, 244, 0.15);
+	--shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="rose-pine-dawn"] {
+	--panel: rgba(250, 244, 237, 0.98);
+	--line: rgba(87, 82, 121, 0.16);
+	--row-selected: rgba(144, 122, 169, 0.12);
+	--text: #575279;
+	--muted: #797593;
+	--faint: #9893a5;
+	--accent: #907aa9;
+	--good: #286983;
+	--bad: #b4637a;
+	--on-accent: #ffffff;
+	--input-bg: rgba(87, 82, 121, 0.05);
+	--btn-bg: rgba(87, 82, 121, 0.06);
+	--btn-bg-hover: rgba(87, 82, 121, 0.11);
+	--shadow: 0 10px 40px rgba(146, 128, 157, 0.25);
+}
+
+html[data-theme="solarized-dark"] {
+	--panel: rgba(0, 43, 54, 0.98);
+	--line: rgba(147, 161, 161, 0.15);
+	--row-selected: rgba(38, 139, 210, 0.2);
+	--text: #93a1a1;
+	--muted: #839496;
+	--faint: #657b83;
+	--accent: #268bd2;
+	--good: #859900;
+	--bad: #dc322f;
+	--on-accent: #002b36;
+	--input-bg: rgba(147, 161, 161, 0.07);
+	--btn-bg: rgba(147, 161, 161, 0.1);
+	--btn-bg-hover: rgba(147, 161, 161, 0.18);
+	--shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="solarized-light"] {
+	--panel: rgba(253, 246, 227, 0.98);
+	--line: rgba(88, 110, 117, 0.2);
+	--row-selected: rgba(38, 139, 210, 0.12);
+	--text: #586e75;
+	--muted: #657b83;
+	--faint: #93a1a1;
+	--accent: #268bd2;
+	--good: #859900;
+	--bad: #dc322f;
+	--on-accent: #fdf6e3;
+	--input-bg: rgba(88, 110, 117, 0.05);
+	--btn-bg: rgba(88, 110, 117, 0.06);
+	--btn-bg-hover: rgba(88, 110, 117, 0.11);
+	--shadow: 0 10px 40px rgba(147, 161, 161, 0.35);
 }
 
 * {
@@ -224,6 +369,12 @@ body {
 	flex-direction: column;
 	gap: 2px;
 	overflow-y: auto;
+	/* Without min-height:0 a flex child refuses to shrink below its content
+	 * height — the list then overflows the window (clipped by the OS, not
+	 * scrollable) and scrollIntoView has no scroll container to move. */
+	flex: 1 1 auto;
+	min-height: 0;
+	overscroll-behavior: contain;
 }
 
 .row {
@@ -242,7 +393,9 @@ body {
 .row .text {
 	font-size: 13px;
 	white-space: nowrap;
-	/* no global overflow hidden — rows must never clip */
+	/* overflow:hidden is REQUIRED for text-overflow to clip — without it a
+	 * long unbroken URL paints under the translucent .row-actions buttons */
+	overflow: hidden;
 	text-overflow: ellipsis;
 	user-select: none;
 }
@@ -250,6 +403,42 @@ body {
 .row .meta {
 	font-size: 10px;
 	color: var(--faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* rows containing an http(s) url: cmd+click opens the browser */
+.row.has-link {
+	cursor: pointer;
+}
+
+.row.has-link .text {
+	text-decoration: underline dotted var(--faint);
+	text-underline-offset: 3px;
+}
+
+/* rich link rows: the url itself + a small domain chip (see appendRichTitle) */
+.row .text .url {
+	color: var(--accent);
+	text-decoration: none;
+}
+
+.chip {
+	display: inline-block;
+	background: var(--btn-bg);
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	color: var(--muted);
+	font-size: 10px;
+	line-height: 1.4;
+	padding: 0 5px;
+	margin-right: 5px;
+	vertical-align: 1px;
+}
+
+.row.selected .chip {
+	color: var(--text);
 }
 
 .row .keys {
@@ -284,59 +473,107 @@ body {
 /* --- settings panel --- */
 
 .settings {
-	gap: 10px;
+	gap: 0;
+	padding: 6px 4px 2px;
+}
+
+.settings-header {
+	padding: 2px 8px 10px;
 }
 
 .settings-title {
 	font-size: 15px;
 	font-weight: 600;
 	color: var(--text);
-	padding: 2px 4px;
+}
+
+.settings-subtitle {
+	font-size: 10px;
+	color: var(--faint);
+	margin-top: 3px;
+}
+
+.settings-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 8px;
+	border-top: 1px solid var(--line);
+}
+
+.section-label {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--faint);
 }
 
 .setting-row {
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	justify-content: space-between;
+	gap: 12px;
 	font-size: 13px;
-	padding: 0 4px;
+	color: var(--text);
+	min-height: 26px;
+}
+
+.setting-row > span {
+	flex: 1;
 }
 
 .setting-row input[type="checkbox"] {
 	accent-color: var(--accent);
+	width: 15px;
+	height: 15px;
+	margin: 0;
+	flex: none;
 }
 
 .setting-row select,
-#atproto-fields input,
-#s3-fields input {
+.settings input[type="text"],
+.settings input[type="password"] {
 	background: var(--input-bg);
 	border: 1px solid var(--line);
 	border-radius: 7px;
 	color: var(--text);
 	font-family: inherit;
 	font-size: 13px;
-	padding: 7px 9px;
+	padding: 6px 9px;
 	outline: none;
-	flex: 1;
 }
 
-#set-backend {
-	margin-left: auto;
+.setting-row select {
+	flex: none;
+	max-width: 58%;
 }
 
-#atproto-fields,
-#s3-fields {
+.setting-row select:focus,
+.settings input[type="text"]:focus,
+.settings input[type="password"]:focus {
+	border-color: var(--accent);
+}
+
+.indent-field {
+	margin-left: 2px;
+}
+
+.backend-fields {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 0 4px;
+	padding: 8px 0 2px 10px;
+	border-left: 2px solid var(--line);
+	margin-left: 2px;
 }
 
 .settings-actions {
 	display: flex;
 	gap: 8px;
 	justify-content: flex-end;
-	padding-top: 2px;
+	padding: 12px 8px 6px;
+	border-top: 1px solid var(--line);
 }
 
 .settings-actions button {
@@ -346,7 +583,7 @@ body {
 	color: var(--text);
 	font-family: inherit;
 	font-size: 13px;
-	padding: 6px 14px;
+	padding: 6px 16px;
 	cursor: pointer;
 }
 
@@ -357,6 +594,13 @@ body {
 #set-save {
 	background: var(--accent);
 	border-color: transparent;
+	color: var(--on-accent);
+	font-weight: 600;
+}
+
+#set-save:hover {
+	background: var(--accent);
+	filter: brightness(1.08);
 }
 
 #a11y-warning {

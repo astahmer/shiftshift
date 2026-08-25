@@ -16,7 +16,15 @@ export type ThemeId =
 	| "github-dark"
 	| "github-light"
 	| "catppuccin-mocha"
-	| "catppuccin-latte";
+	| "catppuccin-latte"
+	| "dracula"
+	| "nord"
+	| "one-dark"
+	| "gruvbox-dark"
+	| "rose-pine"
+	| "rose-pine-dawn"
+	| "solarized-dark"
+	| "solarized-light";
 
 export interface ThemeDef {
 	id: ThemeId;
@@ -35,6 +43,14 @@ export const THEMES: ThemeDef[] = [
 	{ id: "github-light", label: "GitHub Light", mode: "light", family: "github" },
 	{ id: "catppuccin-mocha", label: "Catppuccin Mocha", mode: "dark", family: "catppuccin" },
 	{ id: "catppuccin-latte", label: "Catppuccin Latte", mode: "light", family: "catppuccin" },
+	{ id: "dracula", label: "Dracula", mode: "dark", family: "dracula" },
+	{ id: "nord", label: "Nord", mode: "dark", family: "nord" },
+	{ id: "one-dark", label: "One Dark Pro", mode: "dark", family: "one" },
+	{ id: "gruvbox-dark", label: "Gruvbox Dark", mode: "dark", family: "gruvbox" },
+	{ id: "rose-pine", label: "Rosé Pine", mode: "dark", family: "rose-pine" },
+	{ id: "rose-pine-dawn", label: "Rosé Pine Dawn", mode: "light", family: "rose-pine" },
+	{ id: "solarized-dark", label: "Solarized Dark", mode: "dark", family: "solarized" },
+	{ id: "solarized-light", label: "Solarized Light", mode: "light", family: "solarized" },
 ];
 
 export const DEFAULT_THEME: ThemeId = "tokyo-night";

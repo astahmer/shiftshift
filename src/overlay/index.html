@@ -14,67 +14,95 @@
 	</div>
 
 	<div id="settings" class="palette settings hidden">
-		<div class="settings-title">Settings</div>
-		<label class="setting-row">
-			<input type="checkbox" id="set-clipboard" />
-			<span>Clipboard watch (auto-capture copies)</span>
-		</label>
-		<label class="setting-row">
-			<input type="checkbox" id="set-stayopen" />
-			<span>Queue mode: stay open after copy-out (also ⌘L)</span>
-		</label>
-		<label class="setting-row">
-			<input type="checkbox" id="set-pasteback" />
-			<span>Auto paste-back into previous app after copy-out</span>
-		</label>
-		<label class="setting-row">
-			<input type="checkbox" id="set-encrypt" />
-			<span>Encrypt remote records (atproto/s3)</span>
-		</label>
-		<input id="set-passphrase" type="password" placeholder="encryption passphrase" />
-		<label class="setting-row">
-			<span>Theme</span>
-			<select id="set-theme">
-				<option value="tokyo-night">Tokyo Night</option>
-				<option value="tokyo-light">Tokyo Night Day</option>
-				<option value="vscode-dark">VS Code Dark+</option>
-				<option value="vscode-light">VS Code Light+</option>
-				<option value="github-dark">GitHub Dark</option>
-				<option value="github-light">GitHub Light</option>
-				<option value="catppuccin-mocha">Catppuccin Mocha</option>
-				<option value="catppuccin-latte">Catppuccin Latte</option>
-			</select>
-		</label>
-		<label class="setting-row">
-			<span>Selection capture</span>
-			<select id="set-selection">
-				<option value="confirm">Confirm in input (⏎ saves)</option>
-				<option value="instant">Instant capture</option>
-			</select>
-		</label>
-		<label class="setting-row">
-			<span>Backend</span>
-			<select id="set-backend">
-				<option value="local">Local SQLite</option>
-				<option value="atproto">atproto space</option>
-				<option value="s3">S3 bucket</option>
-			</select>
-		</label>
-		<div id="atproto-fields" class="hidden">
-			<input id="set-pds" type="text" placeholder="PDS URL (https://…)" spellcheck="false" />
-			<input id="set-handle" type="text" placeholder="handle (you.example.com)" spellcheck="false" />
-			<input id="set-password" type="password" placeholder="app password" />
+		<div class="settings-header">
+			<div class="settings-title">Settings</div>
+			<div class="settings-subtitle">backend switches apply after restart</div>
 		</div>
-		<div id="s3-fields" class="hidden">
-			<input id="set-s3-endpoint" type="text" placeholder="Endpoint (https://…r2.cloudflarestorage.com)" spellcheck="false" />
-			<input id="set-s3-bucket" type="text" placeholder="Bucket" spellcheck="false" />
-			<input id="set-s3-region" type="text" placeholder="Region (auto for R2)" spellcheck="false" />
-			<input id="set-s3-key" type="text" placeholder="Access key ID" spellcheck="false" />
-			<input id="set-s3-secret" type="password" placeholder="Secret access key" />
+
+		<div class="settings-section">
+			<div class="section-label">Capture</div>
+			<label class="setting-row">
+				<span>Clipboard watch (auto-capture copies)</span>
+				<input type="checkbox" id="set-clipboard" />
+			</label>
+			<label class="setting-row">
+				<span>Selection capture</span>
+				<select id="set-selection">
+					<option value="confirm">Confirm in input (⏎ saves)</option>
+					<option value="instant">Instant capture</option>
+				</select>
+			</label>
+			<label class="setting-row">
+				<span>Auto paste-back into previous app</span>
+				<input type="checkbox" id="set-pasteback" />
+			</label>
 		</div>
+
+		<div class="settings-section">
+			<div class="section-label">Behavior</div>
+			<label class="setting-row">
+				<span>Queue mode: stay open after copy-out (⌘L)</span>
+				<input type="checkbox" id="set-stayopen" />
+			</label>
+			<label class="setting-row">
+				<span>Encrypt remote records (atproto/s3)</span>
+				<input type="checkbox" id="set-encrypt" />
+			</label>
+			<input id="set-passphrase" class="indent-field" type="password" placeholder="encryption passphrase" />
+		</div>
+
+		<div class="settings-section">
+			<div class="section-label">Appearance</div>
+			<label class="setting-row">
+				<span>Theme</span>
+				<select id="set-theme">
+					<option value="tokyo-night">Tokyo Night</option>
+					<option value="tokyo-light">Tokyo Night Day</option>
+					<option value="vscode-dark">VS Code Dark+</option>
+					<option value="vscode-light">VS Code Light+</option>
+					<option value="github-dark">GitHub Dark</option>
+					<option value="github-light">GitHub Light</option>
+					<option value="catppuccin-mocha">Catppuccin Mocha</option>
+					<option value="catppuccin-latte">Catppuccin Latte</option>
+					<option value="dracula">Dracula</option>
+					<option value="nord">Nord</option>
+					<option value="one-dark">One Dark Pro</option>
+					<option value="gruvbox-dark">Gruvbox Dark</option>
+					<option value="rose-pine">Rosé Pine</option>
+					<option value="rose-pine-dawn">Rosé Pine Dawn</option>
+					<option value="solarized-dark">Solarized Dark</option>
+					<option value="solarized-light">Solarized Light</option>
+				</select>
+			</label>
+		</div>
+
+		<div class="settings-section">
+			<div class="section-label">Storage &amp; sync</div>
+			<label class="setting-row">
+				<span>Backend</span>
+				<select id="set-backend">
+					<option value="local">Local SQLite</option>
+					<option value="atproto">atproto space</option>
+					<option value="s3">S3 bucket</option>
+				</select>
+			</label>
+			<div id="atproto-fields" class="backend-fields hidden">
+				<input id="set-pds" type="text" placeholder="PDS URL (https://…)" spellcheck="false" />
+				<input id="set-handle" type="text" placeholder="handle (you.example.com)" spellcheck="false" />
+				<input id="set-password" type="password" placeholder="app password" />
+			</div>
+			<div id="s3-fields" class="backend-fields hidden">
+				<input id="set-s3-endpoint" type="text" placeholder="Endpoint (https://…r2.cloudflarestorage.com)" spellcheck="false" />
+				<input id="set-s3-bucket" type="text" placeholder="Bucket" spellcheck="false" />
+				<input id="set-s3-region" type="text" placeholder="Region (auto for R2)" spellcheck="false" />
+				<input id="set-s3-key" type="text" placeholder="Access key ID" spellcheck="false" />
+				<input id="set-s3-secret" type="password" placeholder="Secret access key" />
+			</div>
+		</div>
+
 		<div class="settings-actions">
-			<button id="set-save">Save</button>
 			<button id="set-cancel">Cancel</button>
+			<button id="set-save">Save</button>
 		</div>
 	</div>
 

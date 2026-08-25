@@ -23,6 +23,7 @@ import {
 	type Settings,
 } from "./settings";
 import { getFrontBundleIdSync } from "./capture/frontApp";
+import { isWebUrl } from "./lib/url";
 
 type OverlayRPC = {
 	bun: {
@@ -58,6 +59,7 @@ type OverlayRPC = {
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
+			openExternal: { params: { url: string }; response: { ok: boolean } };
 		};
 		messages: {
 			setMode: {
@@ -241,6 +243,18 @@ export const overlayRpc = BrowserView.defineRPC<OverlayRPC>({
 				openA11ySettings: () => {
 					onOpenA11ySettings?.();
 					return { ok: true };
+				},
+				openExternal: ({ url }) => {
+					// trust boundary: the webview sends this — re-validate the
+					// scheme before handing anything to the OS
+					if (!isWebUrl(url)) return { ok: false };
+					try {
+						Utils.openExternal(url);
+						return { ok: true };
+					} catch (e) {
+						console.error("[shiftshift] openExternal failed", e);
+						return { ok: false };
+					}
 				},
 				resize: ({ height }) => {
 					applyHeight(height);

@@ -43,4 +43,21 @@ describe("overlay DOM contract", () => {
 		expect(css).toContain(".hidden");
 		expect(css).toContain(".row.selected");
 	});
+
+	test("rich link rows: chip/url spans styled, no innerHTML for capture text", () => {
+		// appendRichTitle builds the url span + domain chip — both need styling
+		expect(css).toContain(".chip");
+		expect(css).toContain(".text .url");
+		// XSS posture: captured text must only flow through textContent/append
+		const renderBody = /function render\(\): void \{[\s\S]*?\n\}/.exec(script);
+		expect(renderBody).not.toBeNull();
+		// XSS posture: captured text must only flow through textContent/append;
+		// every innerHTML assignment in render must be the empty literal (list reset)
+		const assignments = [
+			...renderBody![0].matchAll(/\.innerHTML\s*=\s*([^;]+);/g),
+		];
+		expect(assignments.length).toBeGreaterThan(0);
+		for (const a of assignments) expect(a[1].trim()).toBe('""');
+		expect(script).toContain("appendRichTitle");
+	});
 });

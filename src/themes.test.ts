@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
 	DEFAULT_THEME,
 	THEMES,
@@ -9,12 +11,45 @@ import {
 } from "./themes";
 
 describe("themes", () => {
-	test("registry: unique ids, every family has a light and dark variant", () => {
-		expect(THEMES.length).toBeGreaterThanOrEqual(8);
+	test("registry: unique ids, paired families are light+dark", () => {
+		expect(THEMES.length).toBe(16);
 		expect(new Set(THEMES.map((t) => t.id)).size).toBe(THEMES.length);
 		for (const family of new Set(THEMES.map((t) => t.family))) {
 			const modes = THEMES.filter((t) => t.family === family).map((t) => t.mode);
-			expect(modes.sort()).toEqual(["dark", "light"]);
+			// single-mode families (dracula, nord, …) are allowed — /light and
+			// /dark fall back to the first theme of the requested mode
+			expect(new Set(modes).size).toBe(modes.length);
+			if (modes.length === 2) expect(modes.sort()).toEqual(["dark", "light"]);
+		}
+	});
+
+	test("every theme has a complete [data-theme] CSS block", () => {
+		const css = readFileSync(join(import.meta.dir, "overlay", "index.css"), "utf8");
+		const vars = [
+			"--panel",
+			"--line",
+			"--row-selected",
+			"--text",
+			"--muted",
+			"--faint",
+			"--accent",
+			"--good",
+			"--bad",
+			"--on-accent",
+			"--input-bg",
+			"--btn-bg",
+			"--btn-bg-hover",
+			"--shadow",
+		];
+		for (const t of THEMES) {
+			const marker = `html[data-theme="${t.id}"] {`;
+			const start = css.indexOf(marker);
+			expect(start).toBeGreaterThan(-1);
+			const end = css.indexOf("}", start);
+			const block = css.slice(start, end);
+			for (const v of vars) {
+				expect(block).toContain(v);
+			}
 		}
 	});
 

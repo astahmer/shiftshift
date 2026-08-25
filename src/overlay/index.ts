@@ -64,6 +64,12 @@ import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 import { fuzzyScore } from "../lib/fuzzy";
 import { expandTemplate } from "../lib/templateVars";
 import {
+	extractFirstUrl,
+	hostnameOf,
+	splitOnFirstUrl,
+} from "../lib/url";
+import {
+	DEFAULT_THEME,
 	THEMES,
 	normalizeTheme,
 	siblingTheme,
@@ -143,6 +149,7 @@ type OverlayRPC = {
 			hideOverlay: { params: {}; response: { ok: boolean } };
 			openA11ySettings: { params: {}; response: { ok: boolean } };
 			resize: { params: { height: number }; response: { ok: boolean } };
+			openExternal: { params: { url: string }; response: { ok: boolean } };
 		};
 		messages: {
 			setMode: {
@@ -197,6 +204,32 @@ const THEME_COMMANDS = THEMES.map((t) => ({
 	desc: `${t.label} · ${t.mode}`,
 }));
 
+/** Theme currently persisted in settings (vs. what the DOM is showing —
+ *  arrow/hover navigation over /theme suggestions PREVIEWS without saving). */
+let persistedTheme: ThemeId = DEFAULT_THEME;
+
+const THEME_CMD_PREFIX = "/theme ";
+
+function themeIdFromCommand(cmd: string): ThemeId | null {
+	return cmd.startsWith(THEME_CMD_PREFIX)
+		? normalizeTheme(cmd.slice(THEME_CMD_PREFIX.length))
+		: null;
+}
+
+let previewingTheme = false;
+
+function previewTheme(id: ThemeId): void {
+	previewingTheme = true;
+	applyThemeInstant(id);
+}
+
+/** Undo a live preview: back to the persisted theme (no settings write). */
+function clearThemePreview(): void {
+	if (!previewingTheme) return;
+	previewingTheme = false;
+	applyThemeInstant(persistedTheme);
+}
+
 function suggestionsFor(q: string): Array<{
 	cmd: string;
 	desc: string;
@@ -240,7 +273,10 @@ new Electroview({ rpc });
 // boot, long before the first openSettings() call.
 void rpc.request
 	.getSettings({})
-	.then(({ settings }) => applyThemeInstant(normalizeTheme(settings.theme)))
+	.then(({ settings }) => {
+		persistedTheme = normalizeTheme(settings.theme);
+		applyThemeInstant(persistedTheme);
+	})
 	.catch(() => {});
 
 // --- elements ---------------------------------------------------------------
@@ -356,9 +392,26 @@ async function loadMore(): Promise<void> {
 	await refresh();
 }
 
-function preview(text: string): string {
-	const oneLine = text.replace(/\s+/g, " ").trim();
-	return oneLine.length > 90 ? `${oneLine.slice(0, 87)}…` : oneLine;
+/** Rich row title: plain-text spans around an accent-styled URL + domain
+ *  chip. Everything goes through textContent/createElement — captured text
+ *  must never touch innerHTML (XSS posture, see dom-contract.test.ts). */
+function appendRichTitle(el: HTMLElement, item: CaptureItemDTO): void {
+	if (item.pinned) el.append("📌 ");
+	if (item.done) el.append("✓ ");
+	const parts = splitOnFirstUrl(item.text);
+	if (!parts.url) {
+		el.append(parts.before);
+		return;
+	}
+	if (parts.before) el.append(parts.before);
+	const chip = document.createElement("span");
+	chip.className = "chip";
+	chip.textContent = hostnameOf(parts.url);
+	const link = document.createElement("span");
+	link.className = "url";
+	link.textContent = parts.url;
+	el.append(chip, link);
+	if (parts.after) el.append(parts.after);
 }
 
 function ago(ts: number): string {
@@ -386,11 +439,6 @@ function firstSeenByText(): Map<string, number> {
 	return map;
 }
 
-function rowTitle(item: CaptureItemDTO): string {
-	const pin = item.pinned ? "📌 " : "";
-	const check = item.done ? "✓ " : "";
-	return `${pin}${check}${preview(item.text)}`;
-}
 
 function render(): void {
 	const rows = [...visibleRows()].sort(
@@ -413,10 +461,13 @@ function render(): void {
 	}
 	rows.forEach((item, index) => {
 		const row = document.createElement("div");
-		row.className = `row${nav.navMode && nav.selected === index ? " selected" : ""}`;
+		const rowUrl = extractFirstUrl(item.text);
+		row.className = `row${rowUrl ? " has-link" : ""}${
+			nav.navMode && nav.selected === index ? " selected" : ""
+		}`;
 		const text = document.createElement("div");
 		text.className = "text";
-		text.textContent = rowTitle(item);
+		appendRichTitle(text, item);
 		if (item.done) {
 			text.style.opacity = "0.55";
 			text.style.textDecoration = "line-through";
@@ -431,9 +482,22 @@ function render(): void {
 				: "";
 		meta.textContent =
 			`${item.source}${origin} · ${ago(item.createdAt)}${dup}` +
-			(nav.navMode && nav.selected === index ? " · ⏎ copy · ⌘⌫ delete" : "");
+			(nav.navMode && nav.selected === index
+				? rowUrl
+					? " · ⏎ copy · ⌘ open ↗ · ⌘⌫ delete"
+					: " · ⏎ copy · ⌘⌫ delete"
+				: "");
 		row.append(text, meta);
-		row.addEventListener("click", () => {
+		row.addEventListener("click", (ev) => {
+			// cmd+click (ctrl+click) on a row with a URL opens the browser
+			// instead of selecting the row for copy-out
+			if (ev.metaKey || ev.ctrlKey) {
+				const url = extractFirstUrl(item.text);
+				if (url) {
+					void rpc.request.openExternal({ url });
+					return;
+				}
+			}
 			nav = { selected: index, navMode: true };
 			render();
 		});
@@ -511,6 +575,8 @@ gearBtn.addEventListener("click", () => {
 // --- command suggestions ----------------------------------------------------
 
 async function applyTheme(theme: ThemeId): Promise<void> {
+	persistedTheme = theme;
+	previewingTheme = false;
 	applyThemeInstant(theme);
 	const { settings } = await rpc.request.getSettings({});
 	await rpc.request.saveSettings({
@@ -603,8 +669,21 @@ function renderCommands(
 		meta.textContent = c.desc;
 		row.append(t, meta);
 		row.addEventListener("click", () => c.run?.());
+		// live theme preview on hover — preview only, never saves
+		row.addEventListener("mouseenter", () => {
+			const id = themeIdFromCommand(c.cmd);
+			if (id) previewTheme(id);
+		});
 		listEl.appendChild(row);
 	});
+	// live theme preview on arrow-key highlight
+	const sel = suggestionIdx >= 0 ? commands[suggestionIdx] : undefined;
+	const previewId = sel ? themeIdFromCommand(sel.cmd) : null;
+	if (previewId) {
+		previewTheme(previewId);
+	} else if (previewingTheme && !commands.some((c) => themeIdFromCommand(c.cmd))) {
+		clearThemePreview();
+	}
 	countEl.textContent = `${commands.length} commands`;
 }
 
@@ -639,6 +718,13 @@ function runSelectedSuggestion(): boolean {
 		renderCommands(suggestionsFor(query));
 		syncHeight();
 	}
+	if (themeIdFromCommand(c.cmd)) {
+		// running a /theme command applies + persists via applyTheme
+		previewingTheme = false;
+	} else {
+		// any other command: undo whatever the preview was showing
+		clearThemePreview();
+	}
 	c.run?.();
 	return true;
 }
@@ -648,6 +734,7 @@ function runSelectedSuggestion(): boolean {
 async function openSettings(): Promise<void> {
 	const { settings } = await rpc.request.getSettings({});
 	const theme = normalizeTheme(settings.theme);
+	persistedTheme = theme;
 	applyThemeInstant(theme);
 	setTheme.value = theme;
 	setSelection.value = settings.selectionMode;
@@ -663,9 +750,6 @@ async function openSettings(): Promise<void> {
 	setPassphrase.classList.toggle("hidden", !setEncrypt.checked);
 	queueMode = setStayOpen.checked;
 	render();
-	// fixed height: content is a known set of controls; measuring proved
-	// flaky depending on which trigger opened the panel
-	void rpc.request.resize({ height: 460 });
 	atprotoFields.classList.toggle("hidden", settings.backend !== "atproto");
 	setS3Endpoint.value = settings.s3?.endpoint ?? "";
 	setS3Bucket.value = settings.s3?.bucket ?? "";
@@ -676,6 +760,11 @@ async function openSettings(): Promise<void> {
 	paletteEl.classList.add("hidden");
 	flashEl.classList.add("hidden");
 	settingsEl.classList.remove("hidden");
+	// size to the actual panel content once visible (grouped sections made
+	// the old fixed 460 clip); floor at the previous height, cap at 600 like
+	// the palette
+	const measured = Math.round(settingsEl.scrollHeight) + 12;
+	void rpc.request.resize({ height: Math.min(600, Math.max(460, measured)) });
 }
 
 function updateBackendFields(backend: string): void {
@@ -850,10 +939,13 @@ input.addEventListener("input", () => {
 		syncHeight();
 		return; // don't let the captures refresh wipe command suggestions
 	}
+	clearThemePreview();
 	render();
 	syncHeight();
 	void refresh();
 });
+
+listEl.addEventListener("mouseleave", clearThemePreview);
 
 listEl.addEventListener("scroll", () => {
 	const nearBottom =
@@ -868,6 +960,7 @@ document.addEventListener("keydown", (e) => {
 	}
 	if (e.key === "Escape") {
 		e.preventDefault();
+		clearThemePreview();
 		void rpc.request.hideOverlay({});
 		return;
 	}
