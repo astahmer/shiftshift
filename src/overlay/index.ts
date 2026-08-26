@@ -62,6 +62,7 @@ window.addEventListener("unhandledrejection", (e) =>
 );
 import { INITIAL_NAV, moveDown, moveUp, type NavState } from "./nav";
 import { fuzzyScore } from "../lib/fuzzy";
+import { kindGlyph } from "../lib/kind";
 import { expandTemplate } from "../lib/templateVars";
 import {
 	extractFirstUrl,
@@ -396,8 +397,7 @@ async function loadMore(): Promise<void> {
  *  chip. Everything goes through textContent/createElement — captured text
  *  must never touch innerHTML (XSS posture, see dom-contract.test.ts). */
 function appendRichTitle(el: HTMLElement, item: CaptureItemDTO): void {
-	if (item.pinned) el.append("📌 ");
-	if (item.done) el.append("✓ ");
+	el.append(kindGlyph(item));
 	const parts = splitOnFirstUrl(item.text);
 	if (!parts.url) {
 		el.append(parts.before);

@@ -102,17 +102,23 @@ type OverlayRPC = {
 interface CaptureItemDTO {
 	id: string;
 	text: string;
+	kind?: string;
+	done?: boolean;
 	source: string;
 	app: string | null;
 	createdAt: number;
+	pinned?: boolean;
 }
 
 const toDTO = (item: CaptureItem): CaptureItemDTO => ({
 	id: item.id,
 	text: item.text,
+	kind: item.kind,
+	done: item.done,
 	source: item.source,
 	app: item.app,
 	createdAt: item.createdAt,
+	pinned: item.pinned,
 });
 
 const FULL_W = 620;
